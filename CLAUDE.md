@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`my_store` is a small e-commerce store whose core feature is a shopping cart with stock awareness. It's an npm-workspaces monorepo with `fe` (React) and `api` (Express, not created yet).
+`my_store` is a small e-commerce store whose core feature is a shopping cart with stock awareness. It's an npm-workspaces monorepo with `fe` (React + TypeScript) and `be` (Express 5 API, plain JavaScript, CommonJS).
 
 Requirements, the roadmap and the progress tracker are in `.docs/IMPLEMENTATION_GUIDE.md`. Read the relevant section before building a feature, and keep it updated when a decision changes.
 
-The front end runs on port 3000 and the API will run on port 8000.
+The front end runs on port 3000 and the API on port 8000. Postgres (5432) and Redis (6379) run in Docker.
 
 ## Commands
 
@@ -17,12 +17,18 @@ Requires Node 22.12 or newer. If `node -v` is older, prefix commands with `PATH=
 Run from the repo root:
 
 ```bash
-npm run dev      # front end on http://localhost:3000 (strict port, fails if taken)
-npm run build    # type-checks with tsc -b, then builds
-npm run lint     # oxlint
+npm run dev       # be and fe together on the host (concurrently)
+npm run dev:fe    # front end only, http://localhost:3000 (strict port, fails if taken)
+npm run dev:be    # be only, http://localhost:8000, restarts on change, loads the root .env
+npm run build     # fe: type-checks with tsc -b, then builds
+npm run lint      # oxlint in every workspace
+docker compose up -d   # postgres, redis and be (dev target, src bind-mounted)
 ```
 
-- There's one lockfile, at the root. Add packages with `npm install -w fe <package>`, never from inside `fe/`.
+- Day-to-day: `docker compose up -d`, then `npm run dev:fe`. The compose `be` service takes port 8000, so stop it (`docker compose stop be`) before running `dev:be` on the host.
+- There's one lockfile, at the root. Add packages with `npm install -w fe <package>` or `-w be`, never from inside a workspace folder.
+- Env: copy `.env.example` to `.env` at the root. Compose and `dev:be` both read it; nothing reads `process.env` outside `be/src/config/env.js`.
+- `be/Dockerfile` builds from the repo root (`docker build -f be/Dockerfile .`) because the lockfile is there. Targets: `dev` and `prod`.
 - No test runner is set up yet. The guide plans Vitest, React Testing Library and MSW for components, and Playwright for one end-to-end race.
 - Two lint warnings in `components/ui/badge` and `components/ui/button` come from generated shadcn code and are expected.
 
@@ -59,9 +65,17 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 - Cart and availability queries use `staleTime: 0`, and the catalog uses about 60 seconds. Cart mutations are never optimistic: refetch after success, because only the server decides the resulting state.
 - Countdowns use the server's `expiresAt` and `serverNow`, never the browser clock's absolute time.
 
-### TypeScript
+### TypeScript (fe)
 
 `erasableSyntaxOnly` and `verbatimModuleSyntax` are on, so don't use `enum`, and use `import type` for types.
+
+## Back-end architecture
+
+Under `be/`, `src/app.js` exports `createApp()` and never listens, so tests can use Supertest. Only `src/server.js` calls `listen`, and it closes cleanly on SIGTERM. Planned layout (guide section 4): `config/`, `middleware/`, `models/`, `lib/`, `jobs/`, and `modules/<name>/` with route → controller → service.
+
+- CORS uses an explicit origin allowlist from `CORS_ORIGINS` with `credentials: true`, because the session cookie is sent cross-origin.
+- Error responses use one shape: `{ "error": { "code", "message", ... } }`.
+- Sequelize uses migrations only, never `sync()`. Under CommonJS, pin `chai@4` and `chai-http@4` (5+ are ESM-only).
 
 ## Skills
 

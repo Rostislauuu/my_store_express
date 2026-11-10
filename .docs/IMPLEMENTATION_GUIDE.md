@@ -1,7 +1,7 @@
 # PDP Implementation Strategy: Senior Front-End → Full-Stack
 
 **Scope:** practical PDP items only. Theoretical items are listed in [section 12](#12-parked-for-the-theory-file) and left for a separate file.
-**Repo:** monorepo with `fe/` (React) and `api/` (Express). No design mockups exist, so the UI follows the rules in [section 7](#7-front-end).
+**Repo:** monorepo with `fe/` (React) and `be/` (Express). No design mockups exist, so the UI follows the rules in [section 7](#7-front-end).
 **Progress:** tracked in [section 13](#13-progress-tracker), which also explains how to compare the repo against this guide.
 **Prepared:** 2026-11-09
 
@@ -68,7 +68,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 
 | Area | Choice | Why |
 |---|---|---|
-| Repo | npm workspaces: `fe` and `api` | Two packages don't justify Turborepo or Nx. One lockfile, one install |
+| Repo | npm workspaces: `fe` and `be` | Two packages don't justify Turborepo or Nx. One lockfile, one install |
 | API language | Plain JavaScript, CommonJS, current Node LTS | Matches the "[JS BE]" cards and avoids extra Sequelize and nyc toolchain friction |
 | Framework | Express | Required |
 | Database | PostgreSQL | Required |
@@ -84,7 +84,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 
 **Version trap:** Chai 5+ and Chai-HTTP 5+ are ESM-only, and nyc does not handle native ESM well. With CommonJS, pin `chai@4` and `chai-http@4`.
 
-The table above covers the repo and `api/`. Front-end choices are in section 7.
+The table above covers the repo and `be/`. Front-end choices are in section 7.
 
 ---
 
@@ -94,7 +94,7 @@ The table above covers the repo and `api/`. Front-end choices are in section 7.
                  ┌────────────── docker compose ──────────────┐
  Browser ───────▶│  fe (React build, served by nginx)         │
     │            │                                            │
-    └───────────▶│  api (Express)      worker (cron jobs)     │
+    └───────────▶│  be (Express)       worker (cron jobs)     │
     REST + CORS  │      │    │             │    │             │
                  │      │    └─ cache ─▶ redis ◀┘             │
  SendGrid ──────▶│      │  webhooks        │                  │
@@ -106,11 +106,11 @@ The table above covers the repo and `api/`. Front-end choices are in section 7.
 
 ```
 my_store/
-├─ package.json            # workspaces: ["fe", "api"], plus scripts that forward to them
+├─ package.json            # workspaces: ["fe", "be"], plus scripts that forward to them
 ├─ package-lock.json       # the only lockfile
 ├─ docker-compose.yml  .env.example
 ├─ .docs/                  # this guide, DFA and C4 .puml files (location set by the COAX template)
-├─ api/
+├─ be/
 │  ├─ package.json  Dockerfile  .nycrc.json  .sequelizerc
 │  ├─ openapi.json         # exported from Swagger, consumed by fe
 │  ├─ db/{migrations,seeders,sql}/
@@ -135,12 +135,12 @@ my_store/
       └─ shared/           # Money, QueryState, and similar helpers
 ```
 
-**Backend paths in the rest of this document are relative to `api/`.** Root scripts forward the common commands, so `npm run dev` starts both apps, and `npm test`, `npm run test:race` and `npm run coverage` work from the root.
+**Backend paths in the rest of this document are relative to `be/`.** Root scripts forward the common commands, so `npm run dev` starts both apps, and `npm test`, `npm run test:race` and `npm run coverage` work from the root.
 
 **Monorepo details that are easy to get wrong**
 
-- Both Dockerfiles need the **repo root as build context**, because the lockfile lives there. Set `context: .` and `dockerfile: api/Dockerfile` in compose, and add a root `.dockerignore`.
-- `api` and `fe` share no code. The **OpenAPI file is the contract** between them, so an endpoint change that breaks the client fails `tsc` in `fe`, provided each Axios call uses the generated types.
+- Both Dockerfiles need the **repo root as build context**, because the lockfile lives there. Set `context: .` and `dockerfile: be/Dockerfile` in compose, and add a root `.dockerignore`.
+- `be` and `fe` share no code. The **OpenAPI file is the contract** between them, so an endpoint change that breaks the client fails `tsc` in `fe`, provided each Axios call uses the generated types.
 
 **Tables:** `users`, `products`, `product_images`, `carts`, `cart_items`, `reservations`, `reservation_items`, `email_outbox`, `email_events`, `job_runs`.
 
@@ -215,7 +215,7 @@ RETURNING id;
 
 ## 6. PoC specification
 
-**Location:** `api/src/modules/reservations/`, callable without HTTP or the front end.
+**Location:** `be/src/modules/reservations/`, callable without HTTP or the front end.
 **Run:** `docker compose run --rm test npm run test:race`
 
 | Part | Content |
@@ -268,7 +268,7 @@ There are no mockups, so these rules stand in for them:
 | Forms | React Hook Form + Yup, through shadcn's `field` components | Server validation errors map onto fields with `setError`. Build forms with the `form-create-refactor` skill |
 | Notifications | Sonner, shadcn's toast | Only for success messages and unexpected errors. Cart problems appear on the line itself |
 | Image upload | `react-dropzone` styled with Tailwind | shadcn has no dropzone component |
-| API client | Axios + `openapi-typescript` | Types generated from `api/openapi.json` and applied to each Axios call, so the Swagger docs have to stay accurate |
+| API client | Axios + `openapi-typescript` | Types generated from `be/openapi.json` and applied to each Axios call, so the Swagger docs have to stay accurate |
 | Tests | Vitest, React Testing Library, MSW, Playwright | Component tests for cart states, one real end-to-end race |
 
 **shadcn components to add:** `button`, `card`, `input`, `label`, `field`, `select`, `table`, `badge`, `alert`, `dialog`, `skeleton`, `pagination`, `sonner`, `separator`, `dropdown-menu`.
@@ -287,7 +287,7 @@ There are no mockups, so these rules stand in for them:
 | `/orders/:reservationId` | Customer | Confirmation | `GET /reservations/:id` |
 | `/staff/products` | Staff | Edit price and stock, discontinue, upload images | `/products` write endpoints |
 
-The EJS dashboard from the Express card stays separate and is served by `api`. It's for operations data: job runs, cache stats and low stock.
+The EJS dashboard from the Express card stays separate and is served by `be`. It's for operations data: job runs, cache stats and low stock.
 
 ### Cart line states
 
@@ -330,12 +330,12 @@ Prices are integer cents, formatted in one `Money` component. Times arrive in UT
 - **Session:** the JWT goes in an `httpOnly`, `SameSite=Lax` cookie, not `localStorage`, so injected scripts can't read it. The Axios client sets `withCredentials: true`, and the API's CORS config needs `credentials: true` with an explicit origin.
 - **Don't use the Vite proxy.** The front end runs on port 3000 and the API on port 8000, and calling from `localhost:3000` to `localhost:8000` exercises real CORS, which is what the Express card asks you to configure.
 - **Helmet blocks cross-origin images by default.** Set a `same-site` Cross-Origin-Resource-Policy on `/uploads`, or product images won't load in `fe`.
-- **Export the contract:** `npm run openapi:export -w api` writes `openapi.json` without a running server, and `npm run api:types -w fe` regenerates the types.
+- **Export the contract:** `npm run openapi:export -w be` writes `openapi.json` without a running server, and `npm run api:types -w fe` regenerates the types.
 - **Day-to-day:** run the backing services and API in compose, and run Vite on the host for fast reloads. The compose `fe` service serves the nginx production build, with `try_files` falling back to `index.html` and the API URL passed as a build argument.
 
 ### Front-end testing
 
-Keep this small. The nyc thresholds apply to `api` only, and `fe` has no coverage target.
+Keep this small. The nyc thresholds apply to `be` only, and `fe` has no coverage target.
 
 - **Component tests:** every row of the cart state table, plus `409` handling, using MSW.
 - **Playwright, one spec:** two browser contexts, two customers, one last unit. Both click checkout, one lands on the checkout page, and the other sees the specific message on the cart. This is the race test from section 6, seen from the customer's side.
@@ -344,11 +344,11 @@ Keep this small. The nyc thresholds apply to `api` only, and `fe` has no coverag
 
 ## 8. Roadmap
 
-Estimates are my rough guess for focused hours, so adjust them after M1. The total is **about 160 hours**, or roughly 16 weeks at 10 hours a week. `M` milestones are mainly `api`, and `F` milestones are `fe`.
+Estimates are my rough guess for focused hours, so adjust them after M1. The total is **about 160 hours**, or roughly 16 weeks at 10 hours a week. `M` milestones are mainly `be`, and `F` milestones are `fe`.
 
 | Milestone | Hours | Build | Done when |
 |---|---|---|---|
-| **M0** Bootstrap | 10 | Save this guide as `.docs/IMPLEMENTATION_GUIDE.md` in the repo. Docker warm-up with a third-party repo. Monorepo with `fe` and `api` workspaces, Express skeleton, Vite skeleton, Dockerfile, compose with Postgres and Redis | `docker compose up`, `GET /health` responds, and the Vite app displays it |
+| **M0** Bootstrap | 10 | Save this guide as `.docs/IMPLEMENTATION_GUIDE.md` in the repo. Docker warm-up with a third-party repo. Monorepo with `fe` and `be` workspaces, Express skeleton, Vite skeleton, Dockerfile, compose with Postgres and Redis | `docker compose up`, `GET /health` responds, and the Vite app displays it |
 | **M1** PostgreSQL by hand | 8 | Create, populate and query tables in `psql`. Run two sessions and watch one `UPDATE` block the other | `db/sql/` scripts committed and the blocking behaviour understood |
 | **M2** API + ORM | 24 | Sequelize, migrations, auth, catalog CRUD, filtering, uploads, views, errors, CORS, Swagger | Catalog works through Swagger UI and all Express items are done |
 | **F1** Client foundation | 10 | Layout shell, typed client, register and login, catalog, product page | A customer can browse and sign in, through real CORS |
@@ -394,8 +394,8 @@ Redis caches catalog data only. The cart view and reservation always read Postgr
 | 1. Feature Description | Business reason, goal, risks, including the five situations and the review defenses |
 | 2. Non-Functional Requirements | Reliability (no overselling), performance (hot-row contention), security (cart ownership), scalability. State why the rest aren't affected |
 | 3. Sequence Diagram | Mermaid: successful reserve, the two-customer race, price-changed checkout, hold expiry |
-| 4. Actions | Modules and functions to create in `api`, and components and hooks in `fe`, detailed enough for another developer |
-| 5. C4 Diagrams | **Include them.** The template only allows skipping when there's no architectural change, and this is a new system. Context and Container levels, with `fe`, `api`, `worker`, Postgres and Redis as containers, `.puml` in `.docs/` |
+| 4. Actions | Modules and functions to create in `be`, and components and hooks in `fe`, detailed enough for another developer |
+| 5. C4 Diagrams | **Include them.** The template only allows skipping when there's no architectural change, and this is a new system. Context and Container levels, with `fe`, `be`, `worker`, Postgres and Redis as containers, `.puml` in `.docs/` |
 | 6. Database Structure | New tables, columns, indexes and constraints. Note that nothing is changed or removed, because the project is new |
 | 7. API Documentation | Cart, checkout and confirm endpoints, with every `409` shape |
 | 8. Test Coverage Requirements | 100% of new endpoints tested, as the template requires. No baseline exists to protect, so say that nyc thresholds take its place |
@@ -406,7 +406,7 @@ Your card asks you to explain any skipped section in the document instead of omi
 
 ## 10. Requirement traceability
 
-This section defines what is required, and [section 13](#13-progress-tracker) records how far along each item is. "Evidence" is what you show the reviewer. Paths are relative to `api/`, except in the Front end table. Anything described as notes or a screenshot is saved in `.docs/evidence/`, and the README can link to it.
+This section defines what is required, and [section 13](#13-progress-tracker) records how far along each item is. "Evidence" is what you show the reviewer. Paths are relative to `be/`, except in the Front end table. Anything described as notes or a screenshot is saved in `.docs/evidence/`, and the README can link to it.
 
 ### Setup express.js project
 
@@ -489,7 +489,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | TEST-4 | Mocking and stubbing (Sinon) | Stub email transport, fake timers, spies on cache | Tests | M3, M7 |
 | TEST-5 | Async testing | Promises, async/await, one callback-style test | Tests | M3 |
 | TEST-6 | API testing | Supertest on all endpoints, Chai-HTTP on one for comparison | `test/integration` | M3 |
-| TEST-7 | Test DB with Sequelize | `honest_cart_test`, migrated per run, cleaned per test | Test setup | M3 |
+| TEST-7 | Test DB with Sequelize | `my_store_test`, migrated per run, cleaned per test | Test setup | M3 |
 | TEST-8 | Faker | Factories for users, products, carts | `test/factories` | M3 |
 | TEST-9 | Nock | Mock SendGrid API success and failure | Email tests | M8 |
 
@@ -581,7 +581,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
 | FE-1 | Monorepo and app scaffold | npm workspaces, Vite app in `fe/`, shadcn and Tailwind initialized | `npm run dev` starts both | M0 |
-| FE-2 | Typed API client | Axios calls typed from `api/openapi.json` | `tsc` fails on a contract break | F1 |
+| FE-2 | Typed API client | Axios calls typed from `be/openapi.json` | `tsc` fails on a contract break | F1 |
 | FE-3 | Register, login, session | `httpOnly` cookie, server errors per field | Demo | F1 |
 | FE-4 | Catalog | Filter, sort, pagination in the URL | Demo | F1 |
 | FE-5 | Product page | Live availability, add to cart | Demo | F1 |
@@ -655,7 +655,7 @@ it('[CART-11.1] gives the last unit to exactly one of two customers', async () =
 
 | Suite | Run one requirement |
 |---|---|
-| Mocha (`api`) | `npm test -w api -- --grep "\[CART-11.1\]"` |
+| Mocha (`be`) | `npm test -w be -- --grep "\[CART-11.1\]"` |
 | Vitest (`fe`) | `npm test -w fe -- -t "FE-6.1"` |
 | Playwright (`fe`) | `npx playwright test --grep "FE-10"` from `fe/` |
 
@@ -696,8 +696,8 @@ Whoever runs the check, person or Claude, follows these steps in order:
 
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
-| SET-1 | todo | code | M0 | `api/src/app.js` exports the app, and only `server.js` calls `listen` |
-| SET-2 | todo | code | M0 | `api/package.json` has dev and start scripts, and `.env.example` exists |
+| SET-1 | done | code | M0 | `be/src/app.js` exports the app, and only `server.js` calls `listen` |
+| SET-2 | done | code | M0 | `be/package.json` has dev and start scripts, and `.env.example` exists |
 | SET-3 | todo | code | M2 | One router per module, mounted under `/api/v1` |
 | SET-4 | todo | test | M2 | Tagged tests cover params, query, body and status codes |
 | SET-5 | todo | code | M2 | Routes call controllers, and controllers call services |
@@ -773,7 +773,7 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | TEST-4 | todo | test | M7 | Sinon stubs, spies and fake timers are each used in a tagged test |
 | TEST-5 | todo | test | M3 | Promise, async/await and callback-style tests exist |
 | TEST-6 | todo | test | M3 | Supertest covers all endpoints, and Chai-HTTP covers one |
-| TEST-7 | todo | test | M3 | Tests run against `honest_cart_test`, migrated per run and cleaned per test |
+| TEST-7 | todo | test | M3 | Tests run against `my_store_test`, migrated per run and cleaned per test |
 | TEST-8 | todo | code | M3 | Factories in `test/factories` use Faker |
 | TEST-9 | todo | test | M8 | Nock covers SendGrid success and failure |
 
@@ -810,7 +810,7 @@ Whoever runs the check, person or Claude, follows these steps in order:
 
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
-| CRON-1 | todo | code | M7 | `worker.js` and the job registry exist, separate from `api` startup |
+| CRON-1 | todo | code | M7 | `worker.js` and the job registry exist, separate from `server.js` startup |
 | CRON-2.1 | todo | test | M7 | `release-expired-reservations` returns stock from expired holds |
 | CRON-2.2 | todo | test | M7 | `flush-email-outbox` sends queued email once |
 | CRON-2.3 | todo | test | M7 | `notify-discontinued-carts` emails each owner once across repeat runs |
@@ -876,7 +876,7 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | CART-10.1 | todo | code | M4 | Feature Description covers business reason, goal, risks and the five situations |
 | CART-10.2 | todo | code | M4 | Non-Functional Requirements are listed, with omissions explained |
 | CART-10.3 | todo | code | M4 | Mermaid diagrams cover reserve, race, price change and expiry |
-| CART-10.4 | todo | code | M4 | Actions name the modules and functions for `api` and `fe` |
+| CART-10.4 | todo | code | M4 | Actions name the modules and functions for `be` and `fe` |
 | CART-10.5 | todo | code | M4 | C4 Context and Container `.puml` files are in `.docs/` |
 | CART-10.6 | todo | code | M4 | Database Structure covers tables, columns, indexes and constraints |
 | CART-10.7 | todo | code | M4 | API Documentation includes every `409` shape |
@@ -909,7 +909,7 @@ Whoever runs the check, person or Claude, follows these steps in order:
 
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
-| FE-1 | partial | code | M0 | Root workspaces include `fe` and `api`, with shadcn and Tailwind initialized in `fe/` |
+| FE-1 | done | code | M0 | Root workspaces include `fe` and `be`, with shadcn and Tailwind initialized in `fe/` |
 | FE-2 | todo | test | F1 | `npm run api:types -w fe` produces no diff and `tsc --noEmit` passes |
 | FE-3 | todo | manual | F1 | Evidence shows register and login, per-field server errors, and an `httpOnly` cookie |
 | FE-4 | todo | manual | F1 | Evidence shows filter, sort and pagination reflected in the URL |

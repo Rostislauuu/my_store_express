@@ -1,0 +1,63 @@
+# Day-to-day: `docker compose up` runs Postgres, Redis and the API (`be`).
+# Run Vite on the host with `npm run dev:fe` for fast reloads.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-my_store}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
+      POSTGRES_DB: ${POSTGRES_DB:-my_store}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  be:
+    build:
+      context: .
+      dockerfile: be/Dockerfile
+      target: dev
+    environment:
+      NODE_ENV: development
+      PORT: 8000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Not read yet. Sequelize (M2) and the cache (M6) will use these.
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-my_store}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
+      DB_NAME: ${POSTGRES_DB:-my_store}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./be/src:/app/be/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres-data:

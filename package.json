@@ -4,14 +4,20 @@
   "version": "0.0.0",
   "workspaces": [
     "fe",
-    "api"
+    "be"
   ],
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "npm run dev -w fe",
+    "dev": "concurrently -k -n be,fe -c blue,magenta \"npm:dev:be\" \"npm:dev:fe\"",
+    "dev:be": "npm run dev -w be",
+    "dev:fe": "npm run dev -w fe",
+    "start:be": "npm run start -w be",
     "build": "npm run build -w fe",
-    "lint": "npm run lint -w fe"
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
   }
 }
