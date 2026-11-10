@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.nyc_output/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
