@@ -14,7 +14,7 @@ The task is: $ARGUMENTS
 
 Determine:
 - Is this a **new form** or a **refactor** of an existing one?
-- What is the entity or form name? (e.g., `Product`, `Register`) Which feature owns it? (`auth`, `catalog`, `cart`, `checkout`, `staff`)
+- What is the entity or form name? (e.g., `Product`, `Register`) Which page uses it? (`login`, `account`, `staff-products`)
 - Does it **create**, **edit**, or both?
 - Does it need a **readonly** view?
 - What sections and fields are needed, and which API endpoints does it call?
@@ -30,9 +30,9 @@ Read these before writing code, so you reuse them:
 
 ## STEP 2 — Folder & File Structure
 
-Every form lives in the feature that owns it, and every section gets its own folder:
+Every form lives in the components folder of the page that uses it, and every section gets its own folder:
 ```
-src/features/<feature>/<entity-kebab-case>-add-edit-form/
+src/components/<page>/<entity-kebab-case>-add-edit-form/
   index.ts                                    # re-exports the main component
   <entity>-add-edit-form.tsx                  # orchestrator only
   <entity>-add-edit-form.types.ts             # props types

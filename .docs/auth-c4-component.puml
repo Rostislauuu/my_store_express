@@ -1,0 +1,47 @@
+@startuml auth-c4-component
+' C4 Component diagram: auth and admin-users modules inside `be`. See AUTH_DFA.md, section 5.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.11.0/C4_Component.puml
+
+title my_store: auth components in be (Express API)
+
+Container(fe, "fe", "React, Vite", "Auth pages, /account, /admin/users, route guards. Refreshes silently on 401")
+Container(worker, "worker", "Node, cron", "flush-email-outbox sends auth emails. Optional auth-cleanup job")
+ContainerDb(db, "PostgreSQL", "postgres:17", "users, sessions, audit_events, auth_tokens, email_outbox")
+
+Container_Boundary(be, "be (Express API)") {
+  Component(guards, "requireTrustedOrigin, rate limiters, validate", "Middleware", "Origin allowlist, 429 per endpoint, 400 with per-field errors")
+  Component(requireAuth, "requireAuth, requireRole, requireVerifiedEmail", "Middleware", "Access JWT + users row, role ranks. Reused by cart, checkout, staff")
+  Component(routes, "auth.routes, admin-users.routes", "Express Router", "/api/v1/auth/*, /api/v1/admin/users/*")
+  Component(controller, "Controllers", "Express", "Call services, set or clear cookies")
+  Component(authService, "auth.service", "Service", "register, login, logoutAll, changePassword, deleteAccount")
+  Component(sessionService, "session.service", "Service", "Create, refresh with rotation and reuse detection, list, revoke")
+  Component(emailFlows, "email-flows.service", "Service", "Verify email, forgot and reset password, change email (stage B)")
+  Component(adminService, "admin-users.service", "Service", "List users, change role, last-admin guard")
+  Component(reauth, "reauth + audit.service", "Service", "Password check for sensitive actions. Security event log")
+  Component(primitives, "lib: password, random-token", "argon2, crypto", "Hashing and one-time tokens")
+  Component(models, "Models", "Sequelize", "User, Session, AuditEvent, AuthToken")
+}
+
+Rel(fe, guards, "Calls", "JSON over HTTPS, cookies")
+Rel(guards, requireAuth, "next()")
+Rel(requireAuth, routes, "next()")
+Rel(routes, controller, "Dispatches")
+Rel(controller, authService, "Calls")
+Rel(controller, sessionService, "Calls")
+Rel(controller, emailFlows, "Calls")
+Rel(controller, adminService, "Calls")
+Rel(authService, sessionService, "Creates and revokes sessions")
+Rel(authService, reauth, "Checks password, records events")
+Rel(emailFlows, reauth, "Checks password, records events")
+Rel(adminService, reauth, "Records events")
+Rel(authService, primitives, "Uses")
+Rel(emailFlows, primitives, "Uses")
+Rel(sessionService, primitives, "Uses")
+Rel(authService, models, "Reads and writes")
+Rel(sessionService, models, "Reads and writes")
+Rel(emailFlows, models, "Writes tokens and outbox rows")
+Rel(adminService, models, "Reads and writes")
+Rel(models, db, "SQL", "pg")
+Rel(worker, db, "Reads email_outbox")
+
+@enduml

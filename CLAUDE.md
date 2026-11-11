@@ -36,14 +36,18 @@ docker compose up -d   # postgres, redis and be (dev target, src bind-mounted)
 
 `main.tsx` renders `App`, which wraps `RouterProvider` in `Providers` (React Query). Under `fe/src/`:
 
-- `app/` — top-level wiring only: providers, route table, layout shell
+- `app/` — top-level wiring only: providers, the route table and route loaders (`app/loaders.ts`)
+- `layouts/<name>/` — every layout, one folder each: `main-layout` (header shell for every route), `private-layout` (wraps every private route), `auth-layout` (centred card the auth pages render in), `token-result-layout`
 - `api/` — `apiClient` (Axios) and API calls
+- `pages/<page>/` — one folder per route, holding only `<page>-page.tsx` and its `index.ts` (`pages/login/login-page.tsx`)
+- `components/<page>/` — components that belong to one page, one folder each (`components/login/login-form/`)
+- `components/<layout>/` — components that belong to one layout (`components/main-layout/account-menu/`)
+- `components/guards/` — components the route guards render (`access-denied`)
+- `components/<name>/` — reusable composed components such as `form-input`
 - `components/ui/` — shadcn elements
-- `components/` — reusable composed components
-- `shared/` — helpers such as `Money` and `QueryState`
-- `features/<auth|catalog|cart|checkout|staff>/` — pages and feature code
+- `shared/` — helpers such as `Money` and `QueryState`, and non-component code such as `shared/auth/` (validation, `safeRedirect`)
 
-Imports run one way: `app` → `features` → `components` and `shared`. Nothing imports `app`.
+Imports run one way: `app` → `pages` → `layouts` → `components` and `shared`. Nothing imports `app`, components never import layouts or pages, and pages never import each other. Imports that leave their own folder use the `@/` alias.
 
 ### Component folders
 
@@ -53,7 +57,7 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 
 ### UI rules
 
-- Use the shadcn default theme and Tailwind utilities only. The only CSS file is the generated `src/index.css`, and `components/ui/` code stays as generated.
+- Use Tailwind utilities and the theme tokens only. The palette is light (pastel lavender `primary` with dark text, mint `secondary`, peach `accent`) and is set in the `:root` tokens of `src/index.css`, the only CSS file. Keep new colours light, and keep `components/ui/` code as generated. Because `primary` is light, use `text-primary-foreground`, not `text-primary`, for text on white.
 - Every data view handles loading, empty and error states through `QueryState`.
 - Status is never shown by colour alone, and pages must work at phone width.
 
@@ -61,6 +65,8 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 
 - The front end calls the API cross-origin on purpose. Don't add a Vite proxy, because real CORS is part of what's being practised.
 - The session JWT lives in an `httpOnly` cookie, never `localStorage`. `apiClient` sends credentials, and its base URL comes from `VITE_API_URL`.
+- Every private route is a child of the `PrivateLayout` route in `app/router.tsx`, which runs `requireAuthLoader`. JavaScript can't read the cookie, so the loader asks the API (`GET /auth/me`) and redirects to `/login?redirect=…` on `401` before the page renders. If the session can't be confirmed at all, it fails closed with a "log in" card. Admin and staff routes add `requireRoleLoader(role)`, which throws `403` to `RouteErrorPage`. Never guard a private page only inside its component.
+- On `401 UNAUTHENTICATED`, `apiClient` runs one shared `POST /auth/refresh` and retries once. If the refresh fails it sets the `me` query to `null`, and `PrivateLayout` sends the user to log in. Sign-in success must `setQueryData(authKeys.me, user)`, or the loader still sees the cached `null`.
 - Prices are integer cents, displayed through `Money`. Times arrive in UTC and display in the browser's timezone.
 - Cart and availability queries use `staleTime: 0`, and the catalog uses about 60 seconds. Cart mutations are never optimistic: refetch after success, because only the server decides the resulting state.
 - Countdowns use the server's `expiresAt` and `serverNow`, never the browser clock's absolute time.

@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fe",
+      "runtimeExecutable": "/usr/local/bin/npm",
+      "runtimeArgs": ["run", "dev:fe"],
+      "env": { "PATH": "/usr/local/bin:/usr/bin:/bin" },
+      "port": 3000
+    }
+  ]
+}
