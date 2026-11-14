@@ -1,4 +1,5 @@
-import { RouterProvider } from 'react-router'
+// The DOM build: it wires ReactDOM.flushSync, which navigate({ flushSync: true }) needs.
+import { RouterProvider } from 'react-router/dom'
 
 import { Providers } from '@/app/providers'
 import { router } from '@/app/router'

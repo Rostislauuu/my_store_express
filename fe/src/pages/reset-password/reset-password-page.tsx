@@ -45,7 +45,7 @@ export const ResetPasswordPage = () => {
       title="Choose a new password"
       description="After this, log in with your new password."
     >
-      <ResetPasswordForm onSuccess={handleSuccess} />
+      <ResetPasswordForm token={token} onSuccess={handleSuccess} />
     </AuthLayout>
   );
 };

@@ -4,12 +4,11 @@ import { MailCheckIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChangeEmailForm } from "@/components/account/change-email-form";
-import type { TChangeEmailForm } from "@/components/account/change-email-form/change-email-form.schema";
 
 export const ChangeEmailCard = () => {
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const handleSuccess = ({ newEmail }: TChangeEmailForm) => setSentTo(newEmail);
+  const handleSuccess = (newEmail: string) => setSentTo(newEmail);
 
   return (
     <Card>

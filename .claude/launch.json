@@ -7,6 +7,13 @@
       "runtimeArgs": ["run", "dev:fe"],
       "env": { "PATH": "/usr/local/bin:/usr/bin:/bin" },
       "port": 3000
+    },
+    {
+      "name": "be",
+      "runtimeExecutable": "/usr/local/bin/npm",
+      "runtimeArgs": ["run", "dev:be"],
+      "env": { "PATH": "/usr/local/bin:/usr/bin:/bin" },
+      "port": 8000
     }
   ]
 }

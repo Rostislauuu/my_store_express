@@ -1,46 +1,44 @@
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import { ROLE_LABELS, useMe, type TApiAdminUser, type TApiAdminUsersPage, type TRole } from "@/api/auth";
-import { MOCK_ADMIN_USERS } from "@/api/auth.mock";
+import { adminUsersKeys, changeUserRole, useAdminUsers } from "@/api/admin-users";
+import { getApiErrorMessage } from "@/api/apply-server-errors";
+import { ROLE_LABELS, useMe, type TApiAdminUser, type TRole } from "@/api/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryState } from "@/shared/query-state";
+import { useDebouncedValue } from "@/shared/use-debounced-value";
 import { UsersFilters } from "@/components/admin-users/users-filters";
 import { UsersPagination } from "@/components/admin-users/users-pagination";
 import { UsersTable } from "@/components/admin-users/users-table";
 import { readUsersFilters, USERS_PAGE_SIZE } from "@/components/admin-users/users.params";
 
-// UI only: stands in for GET /admin/users until the API step adds useAdminUsers(params).
-const filterMockUsers = (
-  users: TApiAdminUser[],
-  { search, role, page }: ReturnType<typeof readUsersFilters>,
-): TApiAdminUsersPage => {
-  const term = search.trim().toLowerCase();
-  const matching = users.filter(
-    (user) =>
-      (!role || user.role === role) &&
-      (!term || user.name.toLowerCase().includes(term) || user.email.includes(term)),
-  );
-  const start = (page - 1) * USERS_PAGE_SIZE;
-
-  return {
-    items: matching.slice(start, start + USERS_PAGE_SIZE),
-    page,
-    pageSize: USERS_PAGE_SIZE,
-    total: matching.length,
-  };
-};
+type TRoleChange = { user: TApiAdminUser; role: TRole };
 
 export const AdminUsersPage = () => {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: me } = useMe();
   const filters = readUsersFilters(searchParams);
-  const [roleOverrides, setRoleOverrides] = useState<Record<number, TRole>>({});
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
 
-  const users = MOCK_ADMIN_USERS.map((user) => ({ ...user, role: roleOverrides[user.id] ?? user.role }));
-  const result = { data: filterMockUsers(users, filters), isError: false };
+  // The URL updates on every keystroke; the request waits until typing pauses.
+  const search = useDebouncedValue(filters.search, 300);
+  const users = useAdminUsers({ ...filters, search, pageSize: USERS_PAGE_SIZE });
+
+  // Not optimistic: the select shows the new role once the API has saved it.
+  const roleMutation = useMutation({
+    mutationFn: ({ user, role }: TRoleChange) => changeUserRole(user.id, role),
+    onSuccess: (updated) => {
+      toast.success(`${updated.name} is now ${ROLE_LABELS[updated.role].toLowerCase()}`, {
+        description: "It applies on their next request.",
+      });
+      return queryClient.invalidateQueries({ queryKey: adminUsersKeys.all });
+    },
+    // CANNOT_CHANGE_OWN_ROLE, LAST_ADMIN, or the user is gone: shown on the row.
+    onError: (error, { user }) => setRowErrors((previous) => ({ ...previous, [user.id]: getApiErrorMessage(error) })),
+  });
 
   const setParam = (key: "search" | "role" | "page", value: string | null) =>
     setSearchParams(
@@ -62,12 +60,8 @@ export const AdminUsersPage = () => {
   };
 
   const handleRoleChange = (user: TApiAdminUser, role: TRole) => {
-    // The API step sets rowErrors from 409 CANNOT_CHANGE_OWN_ROLE / LAST_ADMIN.
     setRowErrors(({ [user.id]: _cleared, ...rest }) => rest);
-    setRoleOverrides((previous) => ({ ...previous, [user.id]: role }));
-    toast.success(`${user.name} is now ${ROLE_LABELS[role].toLowerCase()}`, {
-      description: "It applies on their next request. UI preview: nothing was sent to the API.",
-    });
+    roleMutation.mutate({ user, role });
   };
 
   return (
@@ -86,15 +80,17 @@ export const AdminUsersPage = () => {
       <Card className="py-0">
         <CardContent className="px-0">
           <QueryState
-            query={result}
+            query={users}
             isEmpty={(data) => data.items.length === 0}
             emptyMessage={<span className="block p-6 text-center">No users match these filters.</span>}
+            errorMessage="We couldn't load the users."
           >
             {(data) => (
               <UsersTable
                 users={data.items}
                 currentUserId={me?.id ?? null}
                 rowErrors={rowErrors}
+                pendingUserId={roleMutation.isPending ? roleMutation.variables.user.id : null}
                 onRoleChange={handleRoleChange}
               />
             )}
@@ -102,13 +98,15 @@ export const AdminUsersPage = () => {
         </CardContent>
       </Card>
 
-      <UsersPagination
-        page={filters.page}
-        pageSize={USERS_PAGE_SIZE}
-        total={result.data.total}
-        hrefFor={hrefFor}
-        onPageChange={(page) => setParam("page", String(page))}
-      />
+      {users.data && (
+        <UsersPagination
+          page={filters.page}
+          pageSize={USERS_PAGE_SIZE}
+          total={users.data.total}
+          hrefFor={hrefFor}
+          onPageChange={(page) => setParam("page", String(page))}
+        />
+      )}
     </main>
   );
 };

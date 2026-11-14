@@ -1,11 +1,16 @@
 import { useSearchParams } from "react-router";
 
+import { authKeys, confirmEmailChange } from "@/api/auth";
+import { queryClient } from "@/api/query-client";
 import { TokenResultLayout } from "@/layouts/token-result-layout";
 import { useTokenSubmit } from "@/shared/auth/use-token-submit";
 
 export const ConfirmEmailChangePage = () => {
   const [searchParams] = useSearchParams();
-  const status = useTokenSubmit(searchParams.get("token"));
+  const status = useTokenSubmit(searchParams.get("token"), async (token) => {
+    await confirmEmailChange(token);
+    await queryClient.invalidateQueries({ queryKey: authKeys.me });
+  });
 
   return (
     <TokenResultLayout

@@ -129,3 +129,24 @@
     @apply font-sans;
     }
 }
+/*
+ * Pointer cursor on everything clickable. Tailwind v4 leaves buttons on the
+ * default cursor, and shadcn menu and select items set cursor-default. This
+ * block is deliberately outside @layer: unlayered rules beat every layer, so it
+ * wins over those utilities without editing components/ui. Disabled controls are
+ * excluded and keep their own cursor (cursor-not-allowed, or no pointer events).
+ */
+:is(
+    button,
+    a[href],
+    summary,
+    [role="button"],
+    [role="link"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="tab"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+  cursor: pointer;
+}

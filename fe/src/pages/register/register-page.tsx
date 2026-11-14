@@ -2,7 +2,7 @@ import { UserPlusIcon } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import { UI_PREVIEW_NOTE } from "@/shared/auth/auth.constants";
+import type { TApiUser } from "@/api/auth";
 import { AuthLayout } from "@/layouts/auth-layout";
 import { RegisterForm } from "@/components/register/register-form";
 import { safeRedirect } from "@/shared/auth/safe-redirect";
@@ -13,8 +13,8 @@ export const RegisterPage = () => {
   const redirect = searchParams.get("redirect");
   const loginHref = redirect ? `/login?${new URLSearchParams({ redirect })}` : "/login";
 
-  const handleSuccess = () => {
-    toast.success("Welcome to My Store", { description: UI_PREVIEW_NOTE });
+  const handleSuccess = ({ email }: TApiUser) => {
+    toast.success("Welcome to My Store", { description: `We've sent a verification link to ${email}.` });
     navigate(safeRedirect(redirect), { replace: true });
   };
 

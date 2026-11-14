@@ -1,5 +1,5 @@
-import type { TRegisterForm } from "./register-form.schema";
+import type { TApiUser } from "@/api/auth";
 
 export type TRegisterFormProps = {
-  onSuccess: (values: TRegisterForm) => void;
+  onSuccess: (user: TApiUser) => void;
 };

@@ -6,8 +6,8 @@ import { ResetPasswordFields } from "./components/reset-password-fields";
 import type { TResetPasswordFormProps } from "./reset-password-form.types";
 import { useResetPasswordForm } from "./use-reset-password-form";
 
-export const ResetPasswordForm = ({ onSuccess }: TResetPasswordFormProps) => {
-  const { methods, onSubmit } = useResetPasswordForm({ onSuccess });
+export const ResetPasswordForm = ({ token, onSuccess }: TResetPasswordFormProps) => {
+  const { methods, onSubmit } = useResetPasswordForm({ token, onSuccess });
   const { isSubmitting, errors } = methods.formState;
 
   return (

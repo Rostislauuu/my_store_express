@@ -1,11 +1,17 @@
 import { useSearchParams } from "react-router";
 
+import { authKeys, verifyEmail } from "@/api/auth";
+import { queryClient } from "@/api/query-client";
 import { TokenResultLayout } from "@/layouts/token-result-layout";
 import { useTokenSubmit } from "@/shared/auth/use-token-submit";
 
 export const VerifyEmailPage = () => {
   const [searchParams] = useSearchParams();
-  const status = useTokenSubmit(searchParams.get("token"));
+  const status = useTokenSubmit(searchParams.get("token"), async (token) => {
+    await verifyEmail(token);
+    // The link may be opened while signed in: emailVerified changes.
+    await queryClient.invalidateQueries({ queryKey: authKeys.me });
+  });
 
   return (
     <TokenResultLayout

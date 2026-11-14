@@ -1,5 +1,7 @@
-# Day-to-day: `docker compose up` runs Postgres, Redis and the API (`be`).
-# Run Vite on the host with `npm run dev:fe` for fast reloads.
+# Day-to-day: `docker compose up -d` starts Postgres and Redis only.
+# Then `npm run dev` runs be and fe on the host, with fast reloads.
+# To run the API in a container instead: `docker compose --profile api up -d`
+# (stop `npm run dev` first, both use port 8000).
 
 services:
   postgres:
@@ -29,25 +31,40 @@ services:
       retries: 10
 
   be:
+    # Opt-in, so a plain `docker compose up` leaves port 8000 to `npm run dev`.
+    profiles: ["api"]
     build:
       context: .
       dockerfile: be/Dockerfile
       target: dev
     environment:
       NODE_ENV: development
-      PORT: 8000
+      API_PORT: 8000
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-      # Not read yet. Sequelize (M2) and the cache (M6) will use these.
+      FE_URL: ${FE_URL:-http://localhost:3000}
+      JWT_SECRET: ${JWT_SECRET:-}
+      REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-false}
+      EMAIL_DOMAIN_CHECK: ${EMAIL_DOMAIN_CHECK:-true}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-log}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      DB_LOGGING: ${DB_LOGGING:-false}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_STAFF_EMAIL: ${SEED_STAFF_EMAIL:-}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USER: ${POSTGRES_USER:-my_store}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
       DB_NAME: ${POSTGRES_DB:-my_store}
+      # Not read yet. The cache (M6) will use it.
       REDIS_URL: redis://redis:6379
     ports:
       - "8000:8000"
     volumes:
       - ./be/src:/app/be/src
+      - ./be/db:/app/be/db
     depends_on:
       postgres:
         condition: service_healthy

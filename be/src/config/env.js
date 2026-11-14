@@ -1,5 +1,6 @@
 // Reads process.env once, so the rest of the app never touches it directly.
 // Locally, `npm run dev` loads the root .env. In Docker, compose sets the variables.
+// sequelize-cli loads the root .env itself, through be/.sequelizerc.
 
 function list(value, fallback) {
   return (value ?? fallback)
@@ -8,10 +9,93 @@ function list(value, fallback) {
     .filter(Boolean);
 }
 
+function bool(value, fallback) {
+  if (value === undefined || value === "") return fallback;
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+}
+
+function int(value, fallback) {
+  if (value === undefined || value === "") return fallback;
+  const number = Number(value);
+  return Number.isInteger(number) ? number : fallback;
+}
+
+function str(value, fallback) {
+  return value === undefined || value === "" ? fallback : value;
+}
+
+const nodeEnv = str(process.env.NODE_ENV, "development");
+const isProduction = nodeEnv === "production";
+const isTest = nodeEnv === "test";
+
 const env = {
-  nodeEnv: process.env.NODE_ENV ?? "development",
-  port: Number(process.env.PORT ?? 8000),
+  nodeEnv,
+  isProduction,
+  isTest,
+  // API_PORT first: tools that start fe and be together (preview runners, some
+  // process managers) set a generic PORT meant for the front end. PORT stays as
+  // the fallback for hosting platforms that assign one.
+  port: int(process.env.API_PORT, int(process.env.PORT, 8000)),
   corsOrigins: list(process.env.CORS_ORIGINS, "http://localhost:3000"),
+  // Number of proxies in front of the API. 0 means req.ip is the socket address.
+  trustProxy: int(process.env.TRUST_PROXY, 0),
+  // Base of every link in an email (verify, reset, confirm change).
+  feUrl: str(process.env.FE_URL, "http://localhost:3000").replace(/\/+$/, ""),
+
+  db: {
+    host: str(process.env.DB_HOST, "localhost"),
+    port: int(process.env.DB_PORT, 5432),
+    user: str(process.env.DB_USER, "my_store"),
+    password: str(process.env.DB_PASSWORD, "my_store"),
+    name: str(process.env.DB_NAME, "my_store"),
+    logging: bool(process.env.DB_LOGGING, false),
+    poolMax: int(process.env.DB_POOL_MAX, 10),
+  },
+
+  auth: {
+    // Tests get a fixed secret so they don't depend on .env.
+    jwtSecret: str(process.env.JWT_SECRET, isTest ? "test-secret-test-secret-test-secret!" : ""),
+    cookieSecure: bool(process.env.COOKIE_SECURE, isProduction),
+    // Stage B gate (AUTH_DFA). Off until checkout needs it.
+    requireVerifiedEmail: bool(process.env.REQUIRE_VERIFIED_EMAIL, false),
+    // DNS check that the email's domain can receive mail. Off in tests so they work offline.
+    emailDomainCheck: bool(process.env.EMAIL_DOMAIN_CHECK, !isTest),
+  },
+
+  email: {
+    // "log" prints each email to the console. "sendgrid" and "smtp" arrive in M8.
+    transport: str(process.env.EMAIL_TRANSPORT, "log"),
+    from: str(process.env.EMAIL_FROM, "my_store <no-reply@my-store.local>"),
+    // How often the API process flushes email_outbox. 0 turns it off (the M7 worker takes over).
+    outboxPollMs: int(process.env.EMAIL_OUTBOX_POLL_MS, isTest ? 0 : 5000),
+  },
+
+  seed: {
+    adminEmail: str(process.env.SEED_ADMIN_EMAIL, "admin@my-store.local"),
+    adminPassword: str(process.env.SEED_ADMIN_PASSWORD, ""),
+    staffEmail: str(process.env.SEED_STAFF_EMAIL, "staff@my-store.local"),
+    staffPassword: str(process.env.SEED_STAFF_PASSWORD, ""),
+    customerPassword: str(process.env.SEED_CUSTOMER_PASSWORD, ""),
+  },
 };
 
-module.exports = { env };
+const IMPLEMENTED_EMAIL_TRANSPORTS = ["log"];
+
+// Called by server.js before listening. Kept out of module load so sequelize-cli
+// and tests can read the config without a JWT secret.
+function assertServerEnv() {
+  const problems = [];
+  if (Buffer.byteLength(env.auth.jwtSecret) < 32) {
+    problems.push("JWT_SECRET must be set and at least 32 bytes long (try `openssl rand -base64 48`).");
+  }
+  if (!IMPLEMENTED_EMAIL_TRANSPORTS.includes(env.email.transport)) {
+    problems.push(
+      `EMAIL_TRANSPORT="${env.email.transport}" isn't available yet. Use one of: ${IMPLEMENTED_EMAIL_TRANSPORTS.join(", ")}.`,
+    );
+  }
+  if (problems.length > 0) {
+    throw new Error(`Invalid environment:\n- ${problems.join("\n- ")}`);
+  }
+}
+
+module.exports = { env, assertServerEnv };

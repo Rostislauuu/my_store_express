@@ -1,0 +1,17 @@
+// sequelize-cli settings. Run through `npm run db:*` from the repo root or be/.
+const path = require("node:path");
+
+// The CLI doesn't read .env, so load the root one here. Variables already set
+// (by compose, or the shell) win. In Docker there's no file, which is fine.
+try {
+  process.loadEnvFile(path.resolve(__dirname, "../.env"));
+} catch {
+  // No .env: rely on the environment.
+}
+
+module.exports = {
+  config: path.resolve(__dirname, "src/config/database.js"),
+  "models-path": path.resolve(__dirname, "src/models"),
+  "migrations-path": path.resolve(__dirname, "db/migrations"),
+  "seeders-path": path.resolve(__dirname, "db/seeders"),
+};

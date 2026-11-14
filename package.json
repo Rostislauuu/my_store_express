@@ -15,7 +15,10 @@
     "dev:fe": "npm run dev -w fe",
     "start:be": "npm run start -w be",
     "build": "npm run build -w fe",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "db:migrate": "npm run db:migrate -w be",
+    "db:seed": "npm run db:seed -w be",
+    "db:reset": "npm run db:reset -w be"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

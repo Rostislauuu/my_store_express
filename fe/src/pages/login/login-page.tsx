@@ -2,8 +2,8 @@ import { CircleCheckIcon, LogInIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
+import type { TApiUser } from "@/api/auth";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { UI_PREVIEW_NOTE } from "@/shared/auth/auth.constants";
 import { AuthLayout } from "@/layouts/auth-layout";
 import { LoginForm } from "@/components/login/login-form";
 import type { TLoginLocationState } from "@/shared/auth/auth.types";
@@ -17,8 +17,8 @@ export const LoginPage = () => {
   const notice = (location.state as TLoginLocationState)?.notice;
   const registerHref = redirect ? `/register?${new URLSearchParams({ redirect })}` : "/register";
 
-  const handleSuccess = () => {
-    toast.success("Logged in", { description: UI_PREVIEW_NOTE });
+  const handleSuccess = ({ name }: TApiUser) => {
+    toast.success(`Welcome back, ${name}`);
     navigate(safeRedirect(redirect), { replace: true });
   };
 

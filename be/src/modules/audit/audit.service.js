@@ -1,0 +1,31 @@
+const { AuditEvent } = require("../../models");
+const { requestMeta } = require("../../shared/request-meta");
+
+// AUTH_DFA section 6. A varchar column, validated here, so a new type needs no migration.
+const AUDIT_TYPES = new Set([
+  "registered",
+  "login_succeeded",
+  "login_failed",
+  "refresh_reuse_detected",
+  "logout",
+  "password_changed",
+  "password_reset_requested",
+  "password_reset",
+  "email_verified",
+  "email_change_requested",
+  "email_changed",
+  "account_deleted",
+  "role_changed",
+]);
+
+// metadata must never hold passwords or tokens.
+async function recordAudit(type, { subjectId = null, actorId = null, req, metadata = {}, transaction } = {}) {
+  if (!AUDIT_TYPES.has(type)) throw new Error(`Unknown audit event type: ${type}`);
+  const { ip, userAgent } = requestMeta(req);
+  await AuditEvent.create(
+    { type, userId: subjectId, actorUserId: actorId, ip, userAgent, metadata },
+    { transaction },
+  );
+}
+
+module.exports = { recordAudit };

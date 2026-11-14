@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { UI_PREVIEW_NOTE } from "@/shared/auth/auth.constants";
+import { clearSession } from "@/api/auth";
 import { DeleteAccountForm } from "@/components/account/delete-account-form";
 
 const CONSEQUENCES = [
@@ -26,10 +26,14 @@ export const DeleteAccountCard = () => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
 
-  const handleSuccess = () => {
+  const handleSuccess = async () => {
     setIsOpen(false);
-    toast.success("Your account was deleted", { description: UI_PREVIEW_NOTE });
-    navigate("/");
+    // Leave the private page first: clearing the session on it would send
+    // PrivateLayout to the login page instead. flushSync commits the navigation
+    // now; as a transition, the session update would render first.
+    await navigate("/", { replace: true, flushSync: true });
+    clearSession();
+    toast.success("Your account was deleted");
   };
 
   return (

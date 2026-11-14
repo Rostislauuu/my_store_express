@@ -1,5 +1,5 @@
-import type { TLoginForm } from "./login-form.schema";
+import type { TApiUser } from "@/api/auth";
 
 export type TLoginFormProps = {
-  onSuccess: (values: TLoginForm) => void;
+  onSuccess: (user: TApiUser) => void;
 };

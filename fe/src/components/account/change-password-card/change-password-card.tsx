@@ -1,13 +1,12 @@
 import { toast } from "sonner";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { UI_PREVIEW_NOTE } from "@/shared/auth/auth.constants";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 
 export const ChangePasswordCard = () => {
   const handleSuccess = () =>
     toast.success("Password changed", {
-      description: UI_PREVIEW_NOTE,
+      description: "You were logged out everywhere else.",
     });
 
   return (

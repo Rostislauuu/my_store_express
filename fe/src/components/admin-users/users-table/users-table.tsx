@@ -10,10 +10,12 @@ type TUsersTableProps = {
   users: TApiAdminUser[];
   currentUserId: number | null;
   rowErrors: Record<number, string>;
+  // The row whose role change is being saved, if any.
+  pendingUserId: number | null;
   onRoleChange: (user: TApiAdminUser, role: TRole) => void;
 };
 
-export const UsersTable = ({ users, currentUserId, rowErrors, onRoleChange }: TUsersTableProps) => (
+export const UsersTable = ({ users, currentUserId, rowErrors, pendingUserId, onRoleChange }: TUsersTableProps) => (
   <Table>
     <TableHeader>
       <TableRow>
@@ -43,7 +45,7 @@ export const UsersTable = ({ users, currentUserId, rowErrors, onRoleChange }: TU
               <Select
                 value={user.role}
                 onValueChange={(value) => onRoleChange(user, value as TRole)}
-                disabled={isSelf}
+                disabled={isSelf || pendingUserId === user.id}
               >
                 <SelectTrigger
                   size="sm"

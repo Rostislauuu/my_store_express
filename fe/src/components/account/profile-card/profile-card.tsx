@@ -1,18 +1,18 @@
 import { BadgeCheckIcon, CircleAlertIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { ROLE_LABELS, type TApiUser } from "@/api/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DateTime } from "@/shared/date-time";
-import { UI_PREVIEW_NOTE } from "@/shared/auth/auth.constants";
+import { useResendVerification } from "@/shared/auth/use-resend-verification";
 
 type TProfileCardProps = { user: TApiUser };
 
 export const ProfileCard = ({ user }: TProfileCardProps) => {
-  const handleResendClick = () =>
-    toast.success(`We've sent a new link to ${user.email}`, { description: UI_PREVIEW_NOTE });
+  const resend = useResendVerification();
+
+  const handleResendClick = () => resend.mutate();
 
   return (
     <Card>
@@ -39,7 +39,7 @@ export const ProfileCard = ({ user }: TProfileCardProps) => {
                   <CircleAlertIcon data-icon="inline-start" />
                   Not verified
                 </Badge>
-                <Button variant="link" size="sm" className="h-auto px-0 text-primary-foreground" onClick={handleResendClick}>
+                <Button variant="link" size="sm" className="h-auto px-0 text-primary-foreground" onClick={handleResendClick} disabled={resend.isPending}>
                   Resend verification link
                 </Button>
               </>

@@ -118,8 +118,10 @@ my_store/
 │  ├─ db/{migrations,seeders,sql}/
 │  ├─ public/  uploads/  views/
 │  ├─ src/
-│  │  ├─ app.js  server.js  worker.js
-│  │  ├─ config/  middleware/  models/  lib/
+│  │  ├─ server.js  worker.js
+│  │  ├─ app/              # create-app.js and the /api/v1 route table only (like fe/src/app)
+│  │  ├─ config/  middleware/  models/
+│  │  ├─ shared/           # framework-free helpers: errors, logger, shared/auth/, shared/email/ (like fe/src/shared)
 │  │  ├─ jobs/             # one file per job, plus the runner and locking
 │  │  └─ modules/
 │  │     ├─ auth/  catalog/  cart/  email/  webhooks/
@@ -334,11 +336,11 @@ Prices are integer cents, formatted in one `Money` component. Times arrive in UT
 ### Integration details
 
 - **shadcn setup:** run `npx shadcn@latest init` inside `fe/`, not the repo root, and define the `@/*` path alias in both `tsconfig` and `vite.config.ts`. Commit `components.json` and the generated `components/ui/` files, because shadcn copies source code into your repo instead of installing a package. `npx shadcn@latest add` writes flat files, so move each new file into its own folder and delete any flat duplicates it re-creates for dependencies.
-- **Session:** the JWT goes in an `httpOnly`, `SameSite=Lax` cookie, not `localStorage`, so injected scripts can't read it. The Axios client sets `withCredentials: true`, and the API's CORS config needs `credentials: true` with an explicit origin.
+- **Session:** the JWT goes in an `httpOnly`, `SameSite=Strict` cookie, not `localStorage`, so injected scripts can't read it. The Axios client sets `withCredentials: true`, and the API's CORS config needs `credentials: true` with an explicit origin.
 - **Don't use the Vite proxy.** The front end runs on port 3000 and the API on port 8000, and calling from `localhost:3000` to `localhost:8000` exercises real CORS, which is what the Express card asks you to configure.
 - **Helmet blocks cross-origin images by default.** Set a `same-site` Cross-Origin-Resource-Policy on `/uploads`, or product images won't load in `fe`.
 - **Export the contract:** `npm run openapi:export -w be` writes `openapi.json` without a running server, and `npm run api:types -w fe` regenerates the types.
-- **Day-to-day:** run the backing services and API in compose, and run Vite on the host for fast reloads. The compose `fe` service serves the nginx production build, with `try_files` falling back to `index.html` and the API URL passed as a build argument.
+- **Day-to-day:** start Postgres and Redis with `docker compose up -d` (by hand), then `npm run dev` runs `be` and `fe` on the host with fast reloads. The compose `be` service is behind the `api` profile, for running the API in a container. The compose `fe` service serves the nginx production build, with `try_files` falling back to `index.html` and the API URL passed as a build argument.
 
 ### Front-end testing
 
@@ -355,7 +357,7 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 
 | Milestone | Hours | Build | Done when |
 |---|---|---|---|
-| **M0** Bootstrap | 10 | Save this guide as `.docs/IMPLEMENTATION_GUIDE.md` in the repo. Docker warm-up with a third-party repo. Monorepo with `fe` and `be` workspaces, Express skeleton, Vite skeleton, Dockerfile, compose with Postgres and Redis | `docker compose up`, `GET /health` responds, and the Vite app displays it |
+| **M0** Bootstrap | 10 | Save this guide as `.docs/IMPLEMENTATION_GUIDE.md` in the repo. Docker warm-up with a third-party repo. Monorepo with `fe` and `be` workspaces, Express skeleton, Vite skeleton, Dockerfile, compose with Postgres and Redis | `docker compose up`, `GET /health` responds, and the Vite app displays it (met; the display was removed after F1 wiring, since every page now reaches the API through `/auth/me`) |
 | **M1** PostgreSQL by hand | 8 | Create, populate and query tables in `psql`. Run two sessions and watch one `UPDATE` block the other | `db/sql/` scripts committed and the blocking behaviour understood |
 | **M2** API + ORM | 24 | Sequelize, migrations, auth, catalog CRUD, filtering, uploads, views, errors, CORS, Swagger | Catalog works through Swagger UI and all Express items are done |
 | **F1** Client foundation | 10 | Layout shell, typed client, register and login, catalog, product page | A customer can browse and sign in, through real CORS |
@@ -704,12 +706,12 @@ Whoever runs the check, person or Claude, follows these steps in order:
 
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
-| SET-1 | done | code | M0 | `be/src/app.js` exports the app, and only `server.js` calls `listen` |
+| SET-1 | done | code | M0 | `be/src/app/create-app.js` exports the app, and only `server.js` calls `listen` |
 | SET-2 | done | code | M0 | `be/package.json` has dev and start scripts, and `.env.example` exists |
-| SET-3 | todo | code | M2 | One router per module, mounted under `/api/v1` |
+| SET-3 | done | code | M2 | One router per module, mounted under `/api/v1` |
 | SET-4 | todo | test | M2 | Tagged tests cover params, query, body and status codes |
-| SET-5 | todo | code | M2 | Routes call controllers, and controllers call services |
-| SET-6 | todo | code | M2 | helmet, request logger and request id are registered in `app.js` |
+| SET-5 | done | code | M2 | Routes call controllers, and controllers call services |
+| SET-6 | done | code | M2 | helmet, request logger and request id are registered in `app/create-app.js` |
 | SET-7 | todo | test | M2 | Malformed JSON and invalid bodies return `400` |
 | SET-8 | todo | test | M3 | `npm test` passes and `npm run dev` serves `/health` |
 | SET-9 | todo | manual | M2 | Evidence shows a reproduced routing or middleware bug and its fix |
@@ -746,9 +748,9 @@ Whoever runs the check, person or Claude, follows these steps in order:
 
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
-| SEQ-1 | todo | code | M2 | `src/config` and `.sequelizerc` exist and are used |
+| SEQ-1 | done | code | M2 | `src/config` and `.sequelizerc` exist and are used |
 | SEQ-2 | todo | test | M2 | `/health` reports the database connection |
-| SEQ-3 | todo | code | M2 | One file per model, with central association setup |
+| SEQ-3 | done | code | M2 | One file per model, with central association setup |
 | SEQ-4 | todo | code | M2 | Every table in section 4 that exists by M2 has a model |
 | SEQ-5 | todo | test | M2 | Catalog create, read, update and delete are tested |
 | SEQ-6 | todo | test | M2 | Filtering, pagination and sorting are tested together |
@@ -766,9 +768,9 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | SEQ-18 | todo | code | M5 | Migrations create the partial unique index, the composite index and foreign keys |
 | SEQ-19 | todo | code | M2 | Migrations add a column with a backfill and rename a column |
 | SEQ-20 | todo | test | M5 | A failed line rolls back all lines in `reserveCart()` |
-| SEQ-21 | todo | code | M2 | `config.js` has dev, test and production, and tests use a separate database |
+| SEQ-21 | partial | code | M2 | `config/database.js` has dev, test and production, and tests use a separate database |
 | SEQ-22 | todo | manual | M5 | Evidence shows pool settings and exhaustion behaviour |
-| SEQ-23 | todo | code | M2 | SQL logging with `benchmark: true` is switched by an env flag |
+| SEQ-23 | done | code | M2 | SQL logging with `benchmark: true` is switched by an env flag |
 | SEQ-24 | todo | manual | M9 | Evidence shows `EXPLAIN ANALYZE` before and after an index |
 
 ### Testing basics
@@ -834,7 +836,7 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | ID | Status | Type | Stage | Verify |
 |---|---|---|---|---|
 | MAIL-1 | todo | manual | M8 | Evidence shows a mail-send-only key, with its value hidden, and no key in git |
-| MAIL-2 | todo | test | M8 | The SDK transport implements `EmailTransport`, tested with Nock |
+| MAIL-2 | partial | test | M8 | The SDK transport implements `EmailTransport`, tested with Nock. The interface, outbox and `log` transport exist (`modules/email/`, AUTH_DFA 4.6) |
 | MAIL-3 | todo | manual | M8 | Evidence shows the test email received |
 | MAIL-4 | todo | manual | M8 | Evidence shows the welcome template received after registering |
 | MAIL-5 | todo | manual | M8 | Evidence shows an email received with `EMAIL_TRANSPORT=smtp` |
