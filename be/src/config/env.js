@@ -1,6 +1,9 @@
 // Reads process.env once, so the rest of the app never touches it directly.
 // Locally, `npm run dev` loads the root .env. In Docker, compose sets the variables.
 // sequelize-cli loads the root .env itself, through be/.sequelizerc.
+const path = require("node:path");
+
+const BE_DIR = path.resolve(__dirname, "../..");
 
 function list(value, fallback) {
   return (value ?? fallback)
@@ -41,6 +44,8 @@ const env = {
   trustProxy: int(process.env.TRUST_PROXY, 0),
   // Base of every link in an email (verify, reset, confirm change).
   feUrl: str(process.env.FE_URL, "http://localhost:3000").replace(/\/+$/, ""),
+  // Swagger UI at /api/docs and the document at /api/openapi.json. Off in production by default.
+  apiDocs: bool(process.env.API_DOCS, !isProduction),
 
   db: {
     host: str(process.env.DB_HOST, "localhost"),
@@ -68,6 +73,20 @@ const env = {
     from: str(process.env.EMAIL_FROM, "my_store <no-reply@my-store.local>"),
     // How often the API process flushes email_outbox. 0 turns it off (the M7 worker takes over).
     outboxPollMs: int(process.env.EMAIL_OUTBOX_POLL_MS, isTest ? 0 : 5000),
+  },
+
+  cart: {
+    // How long a checkout holds stock (CART_DFA).
+    holdMinutes: int(process.env.RESERVATION_HOLD_MINUTES, 15),
+    // How often the API process releases expired holds. 0 turns it off (tests, and the M7 worker).
+    sweepMs: int(process.env.RESERVATION_SWEEP_MS, isTest ? 0 : 60_000),
+  },
+
+  uploads: {
+    // Where product pictures are written (ITEMS_DFA). A relative path resolves from be/.
+    dir: path.resolve(BE_DIR, str(process.env.UPLOADS_DIR, "uploads")),
+    // The public base of those files: absolute, because fe runs on another origin.
+    publicUrl: str(process.env.UPLOADS_PUBLIC_URL, "http://localhost:8000/uploads").replace(/\/+$/, ""),
   },
 
   seed: {

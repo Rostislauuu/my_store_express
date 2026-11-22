@@ -6,6 +6,7 @@ assertServerEnv();
 const { createApp } = require("./app");
 const { sequelize } = require("./models");
 const { startOutboxPoller, stopOutboxPoller } = require("./modules/email");
+const { startSweeper, stopSweeper } = require("./modules/reservations");
 const { logger } = require("./shared/logger");
 
 // Docker is started by hand, so Postgres may come up after the API. The API starts
@@ -36,11 +37,14 @@ async function start() {
 
   // Sends queued email from this process until the M7 worker takes over.
   startOutboxPoller();
+  // Releases expired checkout holds every minute, until the M7 worker takes over.
+  startSweeper();
 
   // Docker sends SIGTERM on stop. Finish in-flight requests, then exit.
   function shutdown(signal) {
     logger.info(`${signal} received, closing server`);
     stopOutboxPoller();
+    stopSweeper();
     server.close(async () => {
       await sequelize.close();
       process.exit(0);

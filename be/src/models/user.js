@@ -6,11 +6,13 @@ const { ROLES } = require("../shared/auth/roles");
 
 module.exports = (sequelize) => {
   class User extends Model {
-    static associate({ Session, AuthToken, AuditEvent, EmailOutbox }) {
+    static associate({ Session, AuthToken, AuditEvent, EmailOutbox, Cart, Reservation }) {
       User.hasMany(Session, { foreignKey: "userId", as: "sessions" });
       User.hasMany(AuthToken, { foreignKey: "userId", as: "authTokens" });
       User.hasMany(AuditEvent, { foreignKey: "userId", as: "auditEvents" });
       User.hasMany(EmailOutbox, { foreignKey: "userId", as: "emails" });
+      User.hasOne(Cart, { foreignKey: "userId", as: "cart" });
+      User.hasMany(Reservation, { foreignKey: "userId", as: "reservations" });
     }
 
     // Locks every active admin row, always in id order so two callers can't deadlock.

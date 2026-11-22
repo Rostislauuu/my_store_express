@@ -14,6 +14,12 @@ const models = {
   AuthToken: require("./auth-token")(sequelize),
   AuditEvent: require("./audit-event")(sequelize),
   EmailOutbox: require("./email-outbox")(sequelize),
+  Product: require("./product")(sequelize),
+  ProductImage: require("./product-image")(sequelize),
+  Cart: require("./cart")(sequelize),
+  CartItem: require("./cart-item")(sequelize),
+  Reservation: require("./reservation")(sequelize),
+  ReservationItem: require("./reservation-item")(sequelize),
 };
 
 for (const model of Object.values(models)) {

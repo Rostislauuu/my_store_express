@@ -3,12 +3,16 @@ const { Router } = require("express");
 
 const { adminUsersRouter } = require("../modules/admin-users");
 const { authRouter } = require("../modules/auth");
+const { cartRouter, reservationsRouter } = require("../modules/cart");
+const { catalogRouter, staffProductsRouter } = require("../modules/catalog");
 
 const apiRouter = Router();
 
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/admin/users", adminUsersRouter);
-// M2: apiRouter.use("/products", catalogRouter);
-// M5: apiRouter.use("/cart", cartRouter); apiRouter.use("/reservations", reservationsRouter);
+apiRouter.use("/products", catalogRouter);
+apiRouter.use("/staff/products", staffProductsRouter);
+apiRouter.use("/cart", cartRouter);
+apiRouter.use("/reservations", reservationsRouter);
 
 module.exports = { apiRouter };

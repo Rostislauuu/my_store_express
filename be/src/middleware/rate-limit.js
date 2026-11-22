@@ -1,6 +1,8 @@
 const { ipKeyGenerator, rateLimit } = require("express-rate-limit");
 
 const { authConfig } = require("../config/auth");
+const { cartConfig } = require("../config/cart");
+const { catalogConfig } = require("../config/catalog");
 const { AppError } = require("../shared/app-error");
 const { normalizeEmail } = require("../shared/auth/normalize-email");
 
@@ -11,8 +13,8 @@ const byIp = (req) => ipKeyGenerator(req.ip ?? "unknown");
 const byUser = (req) => `user:${req.user.id}`;
 const byIpAndEmail = (req) => `${byIp(req)}:${normalizeEmail(String(req.body?.email ?? ""))}`;
 
-function createLimiter(name, { keyGenerator = byIp, failuresOnly = false } = {}) {
-  const { windowMs, limit } = authConfig.rateLimits[name];
+function createLimiter(name, { keyGenerator = byIp, failuresOnly = false, limits = authConfig.rateLimits[name] } = {}) {
+  const { windowMs, limit } = limits;
   return rateLimit({
     windowMs,
     limit,
@@ -41,7 +43,15 @@ const tokenLimiter = createLimiter("token");
 const verifyResendLimiter = createLimiter("verifyResend", { keyGenerator: byUser });
 const emailChangeLimiter = createLimiter("emailChange", { keyGenerator: byUser });
 
+// Cart (CART_DFA). Goes after requireAuth.
+const checkoutLimiter = createLimiter("checkout", { keyGenerator: byUser, limits: cartConfig.checkoutRateLimit });
+
+// Catalog (ITEMS_DFA). Creating an item buffers pictures and runs sharp. Goes after requireRole.
+const catalogWriteLimiter = createLimiter("catalogWrite", { keyGenerator: byUser, limits: catalogConfig.createRateLimit });
+
 module.exports = {
+  checkoutLimiter,
+  catalogWriteLimiter,
   registerLimiter,
   loginLimiter,
   refreshLimiter,

@@ -9,6 +9,7 @@ const { requestId } = require("../middleware/request-id");
 const { requestLogger } = require("../middleware/request-logger");
 const { requireJsonBody } = require("../middleware/require-json-body");
 const { requireTrustedOrigin } = require("../middleware/require-trusted-origin");
+const { createDocsRouter } = require("../modules/docs");
 const { healthRouter } = require("../modules/health");
 
 const { apiRouter } = require("./routes");
@@ -28,6 +29,19 @@ function createApp() {
   // so the origin must be explicit (a wildcard can't carry credentials).
   app.use(cors({ origin: env.corsOrigins, credentials: true }));
 
+  // Product pictures (EXP-8, ITEMS_DFA). Read-only, so it sits before the CSRF checks.
+  // File names are UUIDs whose content never changes, hence the year-long immutable cache.
+  // same-site instead of Helmet's same-origin, so fe on its own origin can show them.
+  app.use(
+    "/uploads",
+    express.static(env.uploads.dir, {
+      index: false,
+      immutable: true,
+      maxAge: "1y",
+      setHeaders: (res) => res.setHeader("Cross-Origin-Resource-Policy", "same-site"),
+    }),
+  );
+
   // M8: provider webhooks go here, with express.raw(), before the CSRF checks below
   // and before express.json() parses the body (the signature is over the raw bytes).
 
@@ -39,6 +53,7 @@ function createApp() {
   app.use(requireTrustedOrigin);
 
   app.use(healthRouter);
+  if (env.apiDocs) app.use(createDocsRouter());
   app.use("/api/v1", apiRouter);
 
   app.use(notFoundHandler);

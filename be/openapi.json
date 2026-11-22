@@ -1,0 +1,2887 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "my_store API",
+    "version": "0.0.0",
+    "description": "JSON in and out. Every error is `{ \"error\": { \"code\", \"message\", ... } }`; validation errors add `fields: [{ field, message }]`.\n\n**Sessions** are `httpOnly` cookies, so Swagger UI can't set them by hand: call `POST /api/v1/auth/login` (or register) with **Try it out**, and the browser sends the cookies on later calls.\n\n**CSRF:** state-changing requests must come from an origin in `CORS_ORIGINS`. To use **Try it out** for them here, add this page's origin (for example `http://localhost:8000`) to `CORS_ORIGINS`.\n\nEvery state-changing request can also return `403 ORIGIN_NOT_ALLOWED`, `415 UNSUPPORTED_MEDIA_TYPE` and, on rate-limited routes, `429 RATE_LIMITED`."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Liveness and database status"
+    },
+    {
+      "name": "Auth",
+      "description": "Accounts and sessions (AUTH_DFA stage A)"
+    },
+    {
+      "name": "Auth: email flows",
+      "description": "Verification, reset and email change (AUTH_DFA stage B)"
+    },
+    {
+      "name": "Admin: users",
+      "description": "Role management. Admin only"
+    },
+    {
+      "name": "Catalog",
+      "description": "Products anyone can browse (ITEMS_DFA)"
+    },
+    {
+      "name": "Staff: products",
+      "description": "Items and their pictures. Staff and admin only (ITEMS_DFA)"
+    },
+    {
+      "name": "Cart",
+      "description": "The caller's cart. Holds no stock (CART_DFA)"
+    },
+    {
+      "name": "Checkout",
+      "description": "15-minute holds and buying them. No payment provider (CART_DFA)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "accessCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "my_store_access",
+        "description": "Short-lived session JWT (15 minutes), set by register, login and refresh."
+      },
+      "refreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "my_store_refresh",
+        "description": "Refresh token (30 days), sent only to /api/v1/auth. Rotated on every refresh."
+      }
+    },
+    "schemas": {
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "emailVerified",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 42
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "ana@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "emailVerified": {
+            "type": "boolean",
+            "example": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminUser": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "required": [
+              "lastLoginAt"
+            ],
+            "properties": {
+              "lastLoginAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "customer",
+          "staff",
+          "admin"
+        ],
+        "example": "customer"
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "uptimeSeconds",
+          "serverNow"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "example": 120
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "VALIDATION_FAILED"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "description": "Present on validation errors: one entry per invalid field.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string",
+                "description": "Present on 500, to find the request in the API log."
+              }
+            }
+          }
+        }
+      },
+      "CartLineState": {
+        "type": "string",
+        "enum": [
+          "AVAILABLE",
+          "INSUFFICIENT_STOCK",
+          "HELD_BY_OTHERS",
+          "OUT_OF_STOCK",
+          "DISCONTINUED"
+        ],
+        "description": "Derived on every read. Everything but AVAILABLE blocks checkout.",
+        "example": "INSUFFICIENT_STOCK"
+      },
+      "CartLine": {
+        "type": "object",
+        "required": [
+          "productId",
+          "name",
+          "imageUrl",
+          "quantity",
+          "priceCents",
+          "previousPriceCents",
+          "lineTotalCents",
+          "available",
+          "state"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 42
+          },
+          "name": {
+            "type": "string",
+            "example": "Desk lamp"
+          },
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "The cover picture's 400 px thumbnail, absolute. Null when the product has no picture."
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 3
+          },
+          "priceCents": {
+            "type": "integer",
+            "description": "The current price.",
+            "example": 6000
+          },
+          "previousPriceCents": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The price the customer last saw, when it differs from the current one.",
+            "example": 5000
+          },
+          "lineTotalCents": {
+            "type": "integer",
+            "example": 18000
+          },
+          "available": {
+            "type": "integer",
+            "description": "What this customer can buy now, their own hold included.",
+            "example": 1
+          },
+          "state": {
+            "$ref": "#/components/schemas/CartLineState"
+          }
+        }
+      },
+      "Cart": {
+        "type": "object",
+        "required": [
+          "items",
+          "itemCount",
+          "subtotalCents",
+          "canCheckout",
+          "activeCheckout",
+          "serverNow"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartLine"
+            }
+          },
+          "itemCount": {
+            "type": "integer",
+            "example": 3
+          },
+          "subtotalCents": {
+            "type": "integer",
+            "example": 18000
+          },
+          "canCheckout": {
+            "type": "boolean",
+            "description": "Lines exist, none blocks, and no checkout is in progress."
+          },
+          "activeCheckout": {
+            "type": "object",
+            "nullable": true,
+            "description": "Set while a hold is live. The cart is read-only until it ends.",
+            "required": [
+              "reservationId",
+              "expiresAt"
+            ],
+            "properties": {
+              "reservationId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For countdowns: use it, not the browser clock."
+          }
+        }
+      },
+      "ReservationItem": {
+        "type": "object",
+        "required": [
+          "productId",
+          "name",
+          "quantity",
+          "unitPriceCents",
+          "lineTotalCents"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 42
+          },
+          "name": {
+            "type": "string",
+            "example": "Desk lamp"
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 1
+          },
+          "unitPriceCents": {
+            "type": "integer",
+            "description": "Locked at checkout.",
+            "example": 6000
+          },
+          "lineTotalCents": {
+            "type": "integer",
+            "example": 6000
+          }
+        }
+      },
+      "Reservation": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "items",
+          "totalCents",
+          "expiresAt",
+          "confirmedAt",
+          "createdAt",
+          "serverNow"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "expired",
+              "released"
+            ],
+            "description": "pending is a live hold. confirmed is an order. A pending hold past expiresAt reads as expired."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReservationItem"
+            }
+          },
+          "totalCents": {
+            "type": "integer",
+            "example": 6000
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CheckoutBlockedItem": {
+        "type": "object",
+        "required": [
+          "productId",
+          "reason"
+        ],
+        "description": "requested and available come with stock reasons, the two prices with PRICE_CHANGED.",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 42
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "INSUFFICIENT_STOCK",
+              "HELD_BY_OTHERS",
+              "OUT_OF_STOCK",
+              "DISCONTINUED",
+              "PRICE_CHANGED"
+            ]
+          },
+          "requested": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "expectedPriceCents": {
+            "type": "integer"
+          },
+          "currentPriceCents": {
+            "type": "integer"
+          }
+        }
+      },
+      "CartError": {
+        "description": "The shared error shape, plus the details cart conflicts carry.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CheckoutBlockedItem"
+                    }
+                  },
+                  "reservationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "available": {
+                    "type": "integer"
+                  },
+                  "inCart": {
+                    "type": "integer"
+                  },
+                  "maxLines": {
+                    "type": "integer"
+                  },
+                  "currentPriceCents": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "confirmed",
+                      "expired",
+                      "released"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ProductStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "discontinued"
+        ],
+        "example": "active"
+      },
+      "ProductImage": {
+        "type": "object",
+        "required": [
+          "url",
+          "thumbUrl",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "WebP, at most 1600 px on the long side."
+          },
+          "thumbUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "WebP, at most 400 px on the long side."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Of the full-size picture.",
+            "example": 1600
+          },
+          "height": {
+            "type": "integer",
+            "example": 1200
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "priceCents",
+          "status",
+          "available",
+          "image",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 42
+          },
+          "name": {
+            "type": "string",
+            "example": "Desk lamp"
+          },
+          "priceCents": {
+            "type": "integer",
+            "example": 6000
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductStatus"
+          },
+          "available": {
+            "type": "integer",
+            "description": "on_hand minus units held in checkouts.",
+            "example": 1
+          },
+          "image": {
+            "description": "The cover picture, or null.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductImage"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProductDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Product"
+          },
+          {
+            "type": "object",
+            "required": [
+              "description",
+              "images"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "Plain text, may hold line breaks. Empty when none.",
+                "example": "Warm light, brass base."
+              },
+              "images": {
+                "type": "array",
+                "description": "Every picture in order. The first is the cover.",
+                "items": {
+                  "$ref": "#/components/schemas/ProductImage"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ProductAvailability": {
+        "type": "object",
+        "required": [
+          "productId",
+          "status",
+          "priceCents",
+          "available"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "example": 42
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductStatus"
+          },
+          "priceCents": {
+            "type": "integer",
+            "example": 6000
+          },
+          "available": {
+            "type": "integer",
+            "description": "on_hand minus units held in checkouts.",
+            "example": 1
+          }
+        }
+      },
+      "StaffProduct": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Product"
+          },
+          {
+            "type": "object",
+            "required": [
+              "description",
+              "onHand",
+              "reserved",
+              "imageCount",
+              "updatedAt"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "example": "Warm light, brass base."
+              },
+              "onHand": {
+                "type": "integer",
+                "example": 5
+              },
+              "reserved": {
+                "type": "integer",
+                "description": "Units held in checkouts.",
+                "example": 1
+              },
+              "imageCount": {
+                "type": "integer",
+                "example": 2
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "CreatedProduct": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/StaffProduct"
+          },
+          {
+            "type": "object",
+            "required": [
+              "images"
+            ],
+            "properties": {
+              "images": {
+                "type": "array",
+                "description": "Every picture in order. The first is the cover.",
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProductImage"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "StaffProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffProduct"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "CreateProductData": {
+        "type": "object",
+        "description": "The JSON in the \"data\" part. Other fields (a status, say) are ignored: a new item is always active.",
+        "required": [
+          "name",
+          "priceCents",
+          "onHand"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Unique, ignoring case. No < or >, line breaks or hidden characters.",
+            "example": "Desk lamp"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Line breaks allowed. No < or > or hidden characters."
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000,
+            "example": 6000
+          },
+          "onHand": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "example": 5
+          }
+        }
+      },
+      "Email": {
+        "type": "string",
+        "format": "email",
+        "maxLength": 254,
+        "example": "ana@example.com"
+      },
+      "NewPassword": {
+        "type": "string",
+        "format": "password",
+        "minLength": 8,
+        "maxLength": 128,
+        "description": "Not trimmed. Can't be the account's email or contain control characters."
+      },
+      "CurrentPassword": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 1024
+      },
+      "Token": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "The token from the email link."
+      }
+    },
+    "parameters": {
+      "ProductStatusFilter": {
+        "in": "query",
+        "name": "status",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "active",
+            "discontinued",
+            "all"
+          ]
+        },
+        "description": "Defaults to active on the public list and all on the staff list."
+      },
+      "CreatedFrom": {
+        "in": "query",
+        "name": "createdFrom",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "description": "Inclusive. Must name its timezone (Z or ±hh:mm). fe sends the instant of a local midnight.",
+        "example": "2026-10-31T22:00:00.000Z"
+      },
+      "CreatedTo": {
+        "in": "query",
+        "name": "createdTo",
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "description": "Exclusive, and after createdFrom. For a whole last day, send the next local midnight."
+      },
+      "ProductSortingParameter": {
+        "in": "query",
+        "name": "sortingParameter",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "createdAt",
+            "price"
+          ],
+          "default": "createdAt"
+        },
+        "description": "What to sort by. Every list sorts with sortingParameter and sortingValue."
+      },
+      "SortingValue": {
+        "in": "query",
+        "name": "sortingValue",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "ASC",
+            "DESC"
+          ],
+          "default": "DESC"
+        },
+        "description": "The direction, in capitals. Ties are broken by id in the same direction."
+      },
+      "Page": {
+        "in": "query",
+        "name": "page",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 1
+        }
+      },
+      "ProductPageSize": {
+        "in": "query",
+        "name": "pageSize",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 20
+        }
+      }
+    },
+    "responses": {
+      "ProductRejected": {
+        "description": "A field or a picture was refused. One message per refused picture.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "VALIDATION_FAILED": {
+                "value": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Some fields are invalid.",
+                    "fields": [
+                      {
+                        "field": "images",
+                        "message": "poster.heic: use a JPEG, PNG or WebP picture."
+                      },
+                      {
+                        "field": "priceCents",
+                        "message": "Enter a price from $0.01 to $100,000.00"
+                      }
+                    ]
+                  }
+                }
+              },
+              "MALFORMED_BODY": {
+                "value": {
+                  "error": {
+                    "code": "MALFORMED_BODY",
+                    "message": "The upload couldn't be read. Try again."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "NameTaken": {
+        "description": "Names are unique, ignoring case.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "NAME_TAKEN": {
+                "value": {
+                  "error": {
+                    "code": "NAME_TAKEN",
+                    "message": "An item with this name already exists.",
+                    "fields": [
+                      {
+                        "field": "name",
+                        "message": "An item with this name already exists."
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "The request body or query is invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "VALIDATION_FAILED": {
+                "value": {
+                  "error": {
+                    "code": "VALIDATION_FAILED",
+                    "message": "Some fields are invalid.",
+                    "fields": [
+                      {
+                        "field": "email",
+                        "message": "Enter a valid email address"
+                      }
+                    ]
+                  }
+                }
+              },
+              "INVALID_JSON": {
+                "value": {
+                  "error": {
+                    "code": "INVALID_JSON",
+                    "message": "The request body isn't valid JSON."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "No valid session. fe tries one refresh before treating it as signed out.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "UNAUTHENTICATED": {
+                "value": {
+                  "error": {
+                    "code": "UNAUTHENTICATED",
+                    "message": "Sign in to continue."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The session's role ranks below the route's minimum.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "FORBIDDEN": {
+                "value": {
+                  "error": {
+                    "code": "FORBIDDEN",
+                    "message": "You don't have access to this."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such resource, or a malformed id.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "NOT_FOUND": {
+                "value": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Not found."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "OriginNotAllowed": {
+        "description": "A state-changing request from an origin outside CORS_ORIGINS.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ORIGIN_NOT_ALLOWED": {
+                "value": {
+                  "error": {
+                    "code": "ORIGIN_NOT_ALLOWED",
+                    "message": "Requests from this origin aren't allowed."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "A request body that isn't application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "UNSUPPORTED_MEDIA_TYPE": {
+                "value": {
+                  "error": {
+                    "code": "UNSUPPORTED_MEDIA_TYPE",
+                    "message": "Send the request body as application/json."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "EmailNotVerified": {
+        "description": "Checkout needs a verified email while REQUIRE_VERIFIED_EMAIL is on.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "EMAIL_NOT_VERIFIED": {
+                "value": {
+                  "error": {
+                    "code": "EMAIL_NOT_VERIFIED",
+                    "message": "Verify your email to continue."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CartItemConflict": {
+        "description": "The line can't change like that right now.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CartError"
+            },
+            "examples": {
+              "CHECKOUT_IN_PROGRESS": {
+                "value": {
+                  "error": {
+                    "code": "CHECKOUT_IN_PROGRESS",
+                    "message": "Finish or cancel your checkout first.",
+                    "reservationId": "6f1c2b7e-4a51-4c0e-9d1a-2f7e8c3b5a10"
+                  }
+                }
+              },
+              "INSUFFICIENT_STOCK": {
+                "value": {
+                  "error": {
+                    "code": "INSUFFICIENT_STOCK",
+                    "message": "Only 1 left.",
+                    "available": 1,
+                    "inCart": 1
+                  }
+                }
+              },
+              "PRODUCT_UNAVAILABLE": {
+                "value": {
+                  "error": {
+                    "code": "PRODUCT_UNAVAILABLE",
+                    "message": "This product is no longer sold."
+                  }
+                }
+              },
+              "CART_FULL": {
+                "value": {
+                  "error": {
+                    "code": "CART_FULL",
+                    "message": "Your cart can hold up to 50 different products.",
+                    "maxLines": 50
+                  }
+                }
+              },
+              "PRICE_CHANGED": {
+                "value": {
+                  "error": {
+                    "code": "PRICE_CHANGED",
+                    "message": "The price changed again. Check the new price.",
+                    "currentPriceCents": 6500
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CheckoutConflict": {
+        "description": "Nothing was held.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CartError"
+            },
+            "examples": {
+              "CHECKOUT_BLOCKED": {
+                "value": {
+                  "error": {
+                    "code": "CHECKOUT_BLOCKED",
+                    "message": "Some items can't be held. Nothing was reserved.",
+                    "items": [
+                      {
+                        "productId": 42,
+                        "reason": "HELD_BY_OTHERS",
+                        "requested": 1,
+                        "available": 0
+                      },
+                      {
+                        "productId": 7,
+                        "reason": "INSUFFICIENT_STOCK",
+                        "requested": 3,
+                        "available": 1
+                      },
+                      {
+                        "productId": 9,
+                        "reason": "DISCONTINUED"
+                      },
+                      {
+                        "productId": 12,
+                        "reason": "PRICE_CHANGED",
+                        "expectedPriceCents": 6000,
+                        "currentPriceCents": 6500
+                      }
+                    ]
+                  }
+                }
+              },
+              "CART_CHANGED": {
+                "value": {
+                  "error": {
+                    "code": "CART_CHANGED",
+                    "message": "Your cart changed in another tab. Check it and try again."
+                  }
+                }
+              },
+              "CHECKOUT_IN_PROGRESS": {
+                "value": {
+                  "error": {
+                    "code": "CHECKOUT_IN_PROGRESS",
+                    "message": "Finish or cancel your checkout first.",
+                    "reservationId": "6f1c2b7e-4a51-4c0e-9d1a-2f7e8c3b5a10"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReservationConflict": {
+        "description": "The hold has ended, or is already an order.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CartError"
+            },
+            "examples": {
+              "RESERVATION_CLOSED": {
+                "value": {
+                  "error": {
+                    "code": "RESERVATION_CLOSED",
+                    "message": "This checkout has ended, so nothing was bought.",
+                    "status": "expired"
+                  }
+                }
+              },
+              "RESERVATION_CONFIRMED": {
+                "value": {
+                  "error": {
+                    "code": "RESERVATION_CONFIRMED",
+                    "message": "This order is already confirmed and can't be cancelled."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many attempts. Wait for the number of seconds in Retry-After.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "RATE_LIMITED": {
+                "value": {
+                  "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "Too many attempts. Try again later."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds to wait."
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness and database status",
+        "description": "Public. Used by the compose healthcheck. Answers 503 while Postgres is unreachable.",
+        "responses": {
+          "200": {
+            "description": "The API and Postgres are up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API is up, Postgres isn't.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "degraded",
+                  "database": "down",
+                  "uptimeSeconds": 12,
+                  "serverNow": "2026-11-14T12:00:00.000Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List products, filtered and paginated",
+        "description": "Public. On-sale products by default; `status=discontinued` or `all` to see the others.\n`available` is read from Postgres on every request, never from a cache. Not cached by\nthe browser either (`no-store`): fe's query cache decides freshness.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProductStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedFrom"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedTo"
+          },
+          {
+            "$ref": "#/components/parameters/ProductSortingParameter"
+          },
+          {
+            "$ref": "#/components/parameters/SortingValue"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/ProductPageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of products.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "One product, for its page",
+        "description": "Public. Any status: a discontinued product still has a page that says so. The\ndescription and every picture in order (the first is the cover, also in `image`).\n`available` is read from Postgres; for a live re-check, use `/availability`.\n",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The product.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "product"
+                  ],
+                  "properties": {
+                    "product": {
+                      "$ref": "#/components/schemas/ProductDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}/availability": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "What one product has left, and its price, right now",
+        "description": "Public. Read from Postgres on every request, never from a cache (CART_DFA), so a product page can refetch it freely.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live availability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductAvailability"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/products": {
+      "get": {
+        "tags": [
+          "Staff: products"
+        ],
+        "summary": "List products with their stock, filtered and paginated",
+        "description": "Every status by default. Carries on_hand and reserved, which the public list doesn't.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProductStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedFrom"
+          },
+          {
+            "$ref": "#/components/parameters/CreatedTo"
+          },
+          {
+            "$ref": "#/components/parameters/ProductSortingParameter"
+          },
+          {
+            "$ref": "#/components/parameters/SortingValue"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/ProductPageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of products.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Staff: products"
+        ],
+        "summary": "Create an item with up to 5 pictures",
+        "description": "`multipart/form-data`, the one route that isn't JSON-only: one `data` part holding JSON,\nand 0 to 5 `images` parts. Picture order is part order; the first is the cover.\nEach picture must be a JPEG, PNG or WebP of at most 5 MB. It's decoded, turned upright,\nstripped of metadata and re-encoded to WebP (1600 px and a 400 px thumbnail); the\nuploaded bytes are never served. The item is created `active`, with its pictures, all\nor nothing, and recorded in the audit log.\n",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "data"
+                ],
+                "properties": {
+                  "data": {
+                    "$ref": "#/components/schemas/CreateProductData"
+                  },
+                  "images": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "data": {
+                  "contentType": "application/json"
+                },
+                "images": {
+                  "contentType": "image/jpeg, image/png, image/webp"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "product"
+                  ],
+                  "properties": {
+                    "product": {
+                      "$ref": "#/components/schemas/CreatedProduct"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRejected"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameTaken"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}": {
+      "get": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "A checkout hold or an order",
+        "description": "A pending hold past expiresAt is reported as expired, even before the sweep releases it.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reservation"
+                  ],
+                  "properties": {
+                    "reservation": {
+                      "$ref": "#/components/schemas/Reservation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/confirm": {
+      "post": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Buy",
+        "description": "Confirms a live hold, and the confirmed reservation is the order. There's no payment provider and nothing is charged. The bought lines leave the cart. Repeating it returns the same order.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bought. status is confirmed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reservation"
+                  ],
+                  "properties": {
+                    "reservation": {
+                      "$ref": "#/components/schemas/Reservation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ReservationConflict"
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{id}/release": {
+      "post": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Cancel checkout",
+        "description": "Returns the held stock and unfreezes the cart, lines unchanged. A hold that already ended is left as it is.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled",
+            "or had already ended.": null
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ReservationConflict"
+          }
+        }
+      }
+    },
+    "/api/v1/cart": {
+      "get": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "The caller's cart, with every line recomputed",
+        "description": "Each line's state, price notice and availability are derived on this read, never stored. A customer without a cart gets an empty one, and nothing is created.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cart"
+                  ],
+                  "properties": {
+                    "cart": {
+                      "$ref": "#/components/schemas/Cart"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/v1/cart/items": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Add a product, or add to its line",
+        "description": "Holds no stock. Refused above what the customer can buy right now. The current price becomes the line's last seen price.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "productId",
+                  "quantity"
+                ],
+                "properties": {
+                  "productId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99,
+                    "description": "Added to the line's quantity. The total can't pass 99."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Added."
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CartItemConflict"
+          }
+        }
+      }
+    },
+    "/api/v1/cart/items/{productId}": {
+      "patch": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Change a line's quantity, acknowledge its price, or both",
+        "description": "An increase is checked like an add. A decrease is always allowed. seenPriceCents (\"Got it\") must equal the current price.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  },
+                  "seenPriceCents": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Updated."
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CartItemConflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Remove a line",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed",
+            "or wasn't in the cart.": null
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CartItemConflict"
+          }
+        }
+      }
+    },
+    "/api/v1/cart/checkout": {
+      "post": {
+        "tags": [
+          "Checkout"
+        ],
+        "summary": "Hold the whole cart for 15 minutes",
+        "description": "Send exactly the lines on screen, each with the price that was rendered. All or nothing: if any line can't be held, nothing is held and every blocked line is listed with its reason. A price changed even a second before the click comes back as PRICE_CHANGED with the current price.\n\nNeeds a verified email when REQUIRE_VERIFIED_EMAIL is on. 20 checkouts per user per 15 minutes.\n",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "description": "No productId twice.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "productId",
+                        "quantity",
+                        "expectedPriceCents"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
+                        "expectedPriceCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "The price the line showed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Held. Go to the checkout page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "reservation"
+                  ],
+                  "properties": {
+                    "reservation": {
+                      "$ref": "#/components/schemas/Reservation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/EmailNotVerified"
+          },
+          "409": {
+            "$ref": "#/components/responses/CheckoutConflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create a customer account and sign in",
+        "description": "Sets both session cookies and queues the welcome and verification emails.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "name",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "$ref": "#/components/schemas/Email"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "example": "Ana"
+                  },
+                  "password": {
+                    "$ref": "#/components/schemas/NewPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account created. Session cookies set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "409": {
+            "description": "EMAIL_TAKEN, on fields[email].",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with email and password",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "$ref": "#/components/schemas/Email"
+                  },
+                  "password": {
+                    "$ref": "#/components/schemas/CurrentPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. Session cookies set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS. The same answer whether the email exists or not.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Rotate the refresh token and issue a new access token",
+        "description": "Reusing an already-rotated refresh token ends every session of that user.",
+        "security": [
+          {
+            "refreshCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "New session cookies set."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End this session",
+        "description": "Always succeeds, with or without a session.",
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "refreshCookie": []
+          },
+          {}
+        ],
+        "responses": {
+          "204": {
+            "description": "Session ended and cookies cleared."
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "The signed-in user",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session's user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password": {
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Change the password",
+        "description": "Ends every other session and issues a new access cookie for this one.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
+                "properties": {
+                  "currentPassword": {
+                    "$ref": "#/components/schemas/CurrentPassword"
+                  },
+                  "newPassword": {
+                    "$ref": "#/components/schemas/NewPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, or CURRENT_PASSWORD_INCORRECT on fields[currentPassword] (the session stays valid).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/account": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Delete the account",
+        "description": "Anonymizes the user, ends every session and clears the cookies.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "$ref": "#/components/schemas/CurrentPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Account deleted. Cookies cleared."
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, or PASSWORD_INCORRECT on fields[password].",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "409": {
+            "description": "LAST_ADMIN. The store needs at least one admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Verify the email with the token from the link",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "$ref": "#/components/schemas/Token"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Email verified."
+          },
+          "400": {
+            "description": "TOKEN_INVALID: missing, expired or already used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/verify/resend": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Send a new verification link",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A new link is queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "409": {
+            "description": "EMAIL_ALREADY_VERIFIED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password/forgot": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Email a password reset link",
+        "description": "Answers the same whether or not the account exists, so it can't be used to find accounts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "$ref": "#/components/schemas/Email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "A link is queued if the account exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Set a new password with the token from the link",
+        "description": "Ends every session of the account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "newPassword"
+                ],
+                "properties": {
+                  "token": {
+                    "$ref": "#/components/schemas/Token"
+                  },
+                  "newPassword": {
+                    "$ref": "#/components/schemas/NewPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password reset."
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or TOKEN_INVALID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/change": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Start an email change",
+        "description": "Sends a confirmation link to the new address. The email changes only when it's confirmed.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "newEmail",
+                  "password"
+                ],
+                "properties": {
+                  "newEmail": {
+                    "$ref": "#/components/schemas/Email"
+                  },
+                  "password": {
+                    "$ref": "#/components/schemas/CurrentPassword"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Confirmation link queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, or PASSWORD_INCORRECT on fields[password].",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "409": {
+            "description": "EMAIL_TAKEN, on fields[newEmail].",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/change/confirm": {
+      "post": {
+        "tags": [
+          "Auth: email flows"
+        ],
+        "summary": "Confirm an email change with the token from the link",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "$ref": "#/components/schemas/Token"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Email changed."
+          },
+          "400": {
+            "description": "TOKEN_INVALID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EMAIL_TAKEN. Someone registered the address in the meantime.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "Admin: users"
+        ],
+        "summary": "List users, filtered and paginated",
+        "description": "Newest first. Deleted accounts are never listed.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Part of an email or name."
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminUser"
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/role": {
+      "patch": {
+        "tags": [
+          "Admin: users"
+        ],
+        "summary": "Change a user's role",
+        "description": "The new role applies from the user's next request (the role is read from the database on every request). Recorded in the audit log.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "$ref": "#/components/schemas/Role"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Role changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "user"
+                  ],
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/AdminUser"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "CANNOT_CHANGE_OWN_ROLE or LAST_ADMIN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

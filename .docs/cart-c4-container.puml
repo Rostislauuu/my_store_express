@@ -1,0 +1,32 @@
+@startuml cart-c4-container
+' C4 Container diagram: the processes and stores inside my_store. See CART_DFA.md and ITEMS_DFA.md, section 5.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.11.0/C4_Container.puml
+
+title my_store: containers
+
+Person(customer, "Customer", "Cart, checkout, orders")
+Person(staff, "Staff", "Create items with pictures. Prices, stock, discontinue")
+
+System_Boundary(store, "my_store") {
+  Container(fe, "fe", "React, Vite. nginx in production", "Catalog, cart line states, checkout countdown, staff and admin pages")
+  Container(be, "be", "Node, Express 5", "REST /api/v1: auth, catalog, cart, reservations. Serves /uploads. Swagger at /api/docs. Sweeps expired holds until M7")
+  Container(worker, "worker", "Node, cron (M7)", "release-expired-reservations, flush-email-outbox, auth-cleanup")
+  ContainerDb(db, "PostgreSQL", "postgres:17", "Source of truth: users, products, carts, reservations, email_outbox. Row locks decide who gets stock")
+  ContainerDb(redis, "Redis", "redis:7", "Catalog cache and rate-limit store (M6). Never on the cart or checkout path")
+  ContainerDb(uploads, "Uploads volume", "Local disk", "Product pictures, re-encoded WebP. Behind ImageStore, so S3 can replace it")
+}
+
+System_Ext(email, "Email provider", "SendGrid from M8")
+
+Rel(customer, fe, "Uses", "HTTPS")
+Rel(staff, fe, "Uses", "HTTPS")
+Rel(fe, be, "Calls", "JSON over HTTPS, cookies, CORS")
+Rel(be, db, "Reads and writes, locks product rows at checkout", "SQL")
+Rel(be, redis, "Catalog cache, rate limits")
+Rel(be, uploads, "Writes processed pictures, serves them at /uploads")
+Rel(worker, db, "Releases expired holds, claims outbox rows", "SQL, SKIP LOCKED")
+Rel(worker, redis, "Job locks")
+Rel(be, email, "Sends queued email until M7", "API or SMTP")
+Rel(worker, email, "Sends queued email", "API or SMTP")
+
+@enduml

@@ -8,6 +8,7 @@ const { readAccessCookie, readRefreshCookie } = require("../../shared/auth/cooki
 const { normalizeEmail } = require("../../shared/auth/normalize-email");
 const { getDummyHash, needsRehash, verifyPassword } = require("../../shared/auth/password");
 const { recordAudit } = require("../audit");
+const { deleteForUser: deleteCartForUser } = require("../cart");
 const { enqueueEmail } = require("../email");
 
 const { emailTaken, invalidCredentials, lastAdmin } = require("./auth.errors");
@@ -137,7 +138,8 @@ async function deleteAccount(currentUser, { password }, req) {
       throw lastAdmin();
     }
 
-    // M5: await releaseReservationsForUser(user.id, transaction), so held stock returns.
+    // A pending hold is released, so its stock returns, and the cart is deleted (CART_DFA 4.5).
+    await deleteCartForUser(user.id, { transaction });
 
     // Queued before anonymizing, while the real address is still known.
     await enqueueEmail(

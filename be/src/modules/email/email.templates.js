@@ -105,6 +105,17 @@ const templates = {
     ],
   })),
 
+  // MAIL-6. items: [{ name, message }], one per changed cart line.
+  "cart-changed": define((data) => ({
+    subject: data.items.length === 1 ? `${data.items[0].name} in your cart changed` : "Items in your cart changed",
+    paragraphs: [
+      greeting(data),
+      ...data.items.map((item) => `${item.name}: ${item.message}`),
+      "A checkout you already started isn't affected.",
+    ],
+    action: { label: "Open your cart", url: data.cartUrl },
+  })),
+
   "account-deleted": define((data) => ({
     subject: "Your account was deleted",
     paragraphs: [greeting(data), "Your my_store account was deleted. Thanks for shopping with us."],

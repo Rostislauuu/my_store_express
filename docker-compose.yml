@@ -58,6 +58,7 @@ services:
       DB_USER: ${POSTGRES_USER:-my_store}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
       DB_NAME: ${POSTGRES_DB:-my_store}
+      UPLOADS_PUBLIC_URL: ${UPLOADS_PUBLIC_URL:-http://localhost:8000/uploads}
       # Not read yet. The cache (M6) will use it.
       REDIS_URL: redis://redis:6379
     ports:
@@ -65,6 +66,8 @@ services:
     volumes:
       - ./be/src:/app/be/src
       - ./be/db:/app/be/db
+      # Product pictures survive a rebuild of the container (ITEMS_DFA).
+      - uploads:/app/be/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,3 +81,4 @@ services:
 
 volumes:
   postgres-data:
+  uploads:

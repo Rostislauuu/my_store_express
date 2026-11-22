@@ -1,0 +1,39 @@
+@startuml items-c4-component
+' C4 Component diagram: the catalog module and the picture upload path inside `be`. See ITEMS_DFA.md, section 5.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.11.0/C4_Component.puml
+
+title my_store: catalog components in be (Express API)
+
+Container(fe, "fe", "React, Vite", "Items page (/staff/products) with the create modal. Products page (/) with filters and add to cart")
+ContainerDb(db, "PostgreSQL", "postgres:17", "products, product_images, audit_events")
+ContainerDb(uploads, "Uploads volume", "Local disk", "products/<key>.webp and <key>-thumb.webp")
+
+Container_Boundary(be, "be (Express API)") {
+  Component(csrf, "requireJsonBody, requireTrustedOrigin", "Middleware", "JSON bodies only, except multipart on POST /staff/products. Origin allowlist")
+  Component(guards, "requireAuth, requireRole(staff), noStore, catalogWriteLimiter", "Middleware", "On the staff router, so they run before any body is read")
+  Component(multipart, "acceptImages, jsonPart", "Middleware, multer", "Memory storage, 5 files of 5 MB. The data part becomes req.body")
+  Component(validate, "validate + fields.js", "express-validator", "Name, description, price, stock, list filters")
+  Component(routes, "catalog.routes, catalog-staff.routes", "Express Router", "GET /products (public). GET and POST /staff/products")
+  Component(service, "catalog.service", "Service", "listProducts, createProduct: process, save files, one transaction, clean up on failure")
+  Component(images, "shared/images", "sharp, fs", "detectImageType, processImage (WebP 1600 and 400 px, no metadata), ImageStore, productImageUrls")
+  Component(audit, "audit.service", "Service", "product_created")
+  Component(models, "Models", "Sequelize", "Product (images, cover), ProductImage")
+  Component(statics, "/uploads", "express.static", "Immutable cache, Cross-Origin-Resource-Policy: same-site")
+}
+
+Rel(fe, csrf, "Calls", "JSON or multipart over HTTPS, cookies")
+Rel(csrf, routes, "next()")
+Rel(routes, guards, "Staff routes")
+Rel(guards, multipart, "POST only")
+Rel(multipart, validate, "next()")
+Rel(validate, service, "req.valid, files")
+Rel(service, images, "Checks, processes and saves pictures")
+Rel(service, audit, "Records creation")
+Rel(service, models, "Reads and writes")
+Rel(images, uploads, "Writes and removes files")
+Rel(models, db, "SQL", "pg")
+Rel(audit, db, "SQL", "pg")
+Rel(fe, statics, "Loads pictures", "img src")
+Rel(statics, uploads, "Reads files")
+
+@enduml

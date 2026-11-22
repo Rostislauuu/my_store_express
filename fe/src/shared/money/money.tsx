@@ -1,3 +1,5 @@
+import { formatMoney } from "./format-money"
+
 type MoneyProps = {
   /** Amount in integer cents. */
   cents: number
@@ -5,10 +7,5 @@ type MoneyProps = {
 }
 
 export function Money({ cents, currency = "USD" }: MoneyProps) {
-  const formatted = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(cents / 100)
-
-  return <span className="tabular-nums">{formatted}</span>
+  return <span className="tabular-nums">{formatMoney(cents, currency)}</span>
 }

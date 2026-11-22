@@ -28,7 +28,10 @@ module.exports = (sequelize) => {
         validate: { isIn: [STATUSES] },
       },
       attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      nextAttemptAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+      // The database's clock, not this process's: claimDueRows compares it with now() in
+      // SQL, so an API clock even a millisecond ahead of Postgres would leave a new row
+      // "not due yet" and the flush after commit would send nothing.
+      nextAttemptAt: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.fn("now") },
       lastError: { type: DataTypes.TEXT },
       provider: { type: DataTypes.STRING(32) },
       providerMessageId: { type: DataTypes.STRING(255) },

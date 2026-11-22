@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { QueryState } from "@/shared/query-state";
 import { useDebouncedValue } from "@/shared/use-debounced-value";
 import { UsersFilters } from "@/components/admin-users/users-filters";
-import { UsersPagination } from "@/components/admin-users/users-pagination";
+import { ListPagination } from "@/components/list-pagination";
 import { UsersTable } from "@/components/admin-users/users-table";
 import { readUsersFilters, USERS_PAGE_SIZE } from "@/components/admin-users/users.params";
 
@@ -99,7 +99,7 @@ export const AdminUsersPage = () => {
       </Card>
 
       {users.data && (
-        <UsersPagination
+        <ListPagination
           page={filters.page}
           pageSize={USERS_PAGE_SIZE}
           total={users.data.total}

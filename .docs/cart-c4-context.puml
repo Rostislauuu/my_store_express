@@ -1,0 +1,21 @@
+@startuml cart-c4-context
+' C4 Context diagram: my_store and the people and systems around it. See CART_DFA.md, section 5.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.11.0/C4_Context.puml
+
+title my_store: system context
+
+Person(customer, "Customer", "Browses the catalog, keeps a cart, checks out with a 15-minute hold and buys with no payment step")
+Person(staff, "Staff", "Edits prices and stock, discontinues products")
+Person(admin, "Admin", "Manages user roles")
+
+System(store, "my_store", "Catalog, cart with stock awareness, checkout holds, accounts")
+System_Ext(email, "Email provider", "SendGrid from M8. Log transport and Mailpit locally")
+
+Rel(customer, store, "Uses", "HTTPS")
+Rel(staff, store, "Manages products", "HTTPS")
+Rel(admin, store, "Manages users", "HTTPS")
+Rel(store, email, "Sends welcome, account and cart-changed emails", "API or SMTP")
+Rel(email, store, "Delivery events", "Webhook, M8")
+Rel(email, customer, "Delivers email")
+
+@enduml

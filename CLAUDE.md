@@ -22,9 +22,13 @@ npm run dev:fe    # front end only, http://localhost:3000 (strict port, fails if
 npm run dev:be    # be only, http://localhost:8000, restarts on change, loads the root .env
 npm run build     # fe: type-checks with tsc -b, then builds
 npm run lint      # oxlint in every workspace
+npm test          # be: Vitest against my_store_test (created and migrated automatically; Docker must be up)
+npm run test:race # be: only the checkout race suite (the CART-11 PoC)
+npm run coverage  # be: every suite with V8 coverage; fails below 85% lines/statements/functions or 80% branches
 npm run db:migrate     # sequelize-cli migrations (be/db/migrations), reads the root .env
-npm run db:seed        # admin, staff and two customers; passwords from SEED_* in .env
+npm run db:seed        # admin, staff, two customers, and demo products and carts that show every cart line state
 npm run db:reset       # undo all, migrate, seed
+npm run openapi:export -w be   # write be/openapi.json from the route JSDoc (no server needed)
 docker compose up -d   # postgres and redis only; started by hand, not by npm run dev
 docker compose --profile api up -d   # also the be container (stop npm run dev first: same port)
 ```
@@ -35,7 +39,7 @@ docker compose --profile api up -d   # also the be container (stop npm run dev f
 - Env: copy `.env.example` to `.env` at the root. Compose and `dev:be` both read it, and `be/.sequelizerc` loads it for the CLI. Nothing reads `process.env` outside `be/src/config/env.js`. The API refuses to start without a 32-byte `JWT_SECRET`.
 - Migrations inside Docker: `docker compose exec be npm run db:migrate`. After changing `be/package.json`, rebuild with `docker compose build be`.
 - `be/Dockerfile` builds from the repo root (`docker build -f be/Dockerfile .`) because the lockfile is there. Targets: `dev` and `prod`.
-- No test runner is set up yet. The guide plans Vitest, React Testing Library and MSW for components, and Playwright for one end-to-end race.
+- `be` tests use Vitest and Supertest (`be/vitest.config.mjs`, `be/test/`): `unit/`, `integration/` (HTTP through `createApp()`), `race/` (real concurrency, pool of 60), with Faker factories in `test/factories/` (seeded; `FAKER_SEED` to vary) and helpers in `test/helpers/` (`as(user)`, `session(res)` for a real cookie session, `queuedEmails`/`tokenFromEmail`, `resetIpRateLimits`). Tag test titles with requirement IDs (`[TEST-6.2]`, `[AUTH]`); every status in a DFA's API section gets a test. Coverage reports go to `be/coverage/` (HTML and `lcov.info`); the gate's numbers and the evidence notes are in `.docs/evidence/COV-*.md`. They need Postgres, never a mock: the point is row locks. Tables are truncated before each test, so files run one at a time (`fileParallelism: false`), each in its own process. The test files are CommonJS, and Vitest can't be `require()`d, so `describe`, `it`, `expect` and `vi` are globals (`globals: true`); assertions use Chai style (`expect(x).to.equal(y)`). `vi.mock` doesn't intercept `require()`, so stub with `vi.spyOn` on an object that's looked up at call time (a model, `sequelize`, `logger`, `Resolver.prototype`); for a function a module destructured at load, replace it before that module is first required (see `background-jobs.test.js`). Fake only what a test is about (`vi.useFakeTimers({ toFake: ["Date"] })` or `["setInterval", "clearInterval"]`), so the after-commit `setImmediate` flush and real-time waits keep working, and restore with `vi.useRealTimers()` in `afterEach`. `test/global-setup.mjs` creates and migrates the database once, and `test/setup.js` sets the env in each file's process. `fe` has no test runner yet; the guide plans Vitest, React Testing Library and MSW, and Playwright for one end-to-end race.
 - Two lint warnings in `components/ui/badge` and `components/ui/button` come from generated shadcn code and are expected.
 
 ## Front-end architecture
@@ -77,6 +81,7 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 - Form server errors go through `applyServerErrors(error, setError, formFields)` (`api/apply-server-errors.ts`): each `fields` entry lands on its input, and anything else on `root.server`.
 - Prices are integer cents, displayed through `Money`. Times arrive in UTC and display in the browser's timezone.
 - Cart and availability queries use `staleTime: 0`, and the catalog uses about 60 seconds. Cart mutations are never optimistic: refetch after success, because only the server decides the resulting state.
+- Sorting uses the API's two names in the query and in the page URL too: `sortingParameter` and `sortingValue` (`TSorting<P>` in `api/sorting.ts`; `readSorting`/`writeSorting` in `shared/sorting/`). A sort `Select` has one option per pair, valued with `sortingKey()` (`"price:ASC"`).
 - Countdowns use the server's `expiresAt` and `serverNow`, never the browser clock's absolute time.
 
 ### TypeScript (fe)
@@ -90,22 +95,24 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 - `server.js` — the only file that calls `listen`. Checks the env, connects to Postgres, starts the email outbox poller, and closes cleanly on SIGTERM
 - `app/` — top-level wiring only: `create-app.js` (the middleware order) and `routes.js` (the `/api/v1` route table). `createApp()` never listens, so tests can use Supertest
 - `config/` — `env.js` (the only reader of `process.env`), `auth.js` (auth constants, rate limits), `database.js` (Sequelize per `NODE_ENV`, also read by sequelize-cli)
-- `modules/<name>/` — one folder per feature, like `fe` pages: `<name>.routes.js` → `<name>.controller.js` → `<name>.service.js`, plus `<name>.validators.js` and others as needed, and an `index.js` that is the module's public API. Current modules: `auth`, `admin-users`, `audit`, `email`, `health`
+- `modules/<name>/` — one folder per feature, like `fe` pages: `<name>.routes.js` → `<name>.controller.js` → `<name>.service.js`, plus `<name>.validators.js` and others as needed, and an `index.js` that is the module's public API. Current modules: `auth`, `admin-users`, `audit`, `cart` (cart, checkout and `/reservations` routes), `catalog` (public `/products` and staff-only `/staff/products`, ITEMS_DFA), `docs`, `email`, `health`, `reservations` (the checkout hold logic, no Express, CART_DFA)
 - `middleware/` — cross-cutting Express middleware, one file each (`require-auth`, `require-role`, `validate`, `rate-limit`, `error-handler`, …), like `fe` guards
 - `models/` — one file per Sequelize model; `index.js` creates the instance and wires associations
-- `shared/` — framework-free helpers, like `fe/src/shared`: `app-error`, `logger`, `shared/auth/` (password, tokens, cookies, roles), `shared/email/` (domain check)
+- `shared/` — framework-free helpers, like `fe/src/shared`: `app-error`, `logger`, `shared/auth/` (password, tokens, cookies, roles), `shared/email/` (domain check), `shared/stock/` (`evaluateLine()`, the one rule for a cart line's state)
 - `be/db/migrations`, `be/db/seeders` — sequelize-cli files, raw SQL in a transaction
 
 Imports run one way: `server` → `app` → `modules` → `middleware` → `models` and `shared`. A module imports another module only through its `index.js`, with no cycles. Middleware and models never import a module. Files are kebab-case; module files are prefixed with the module name.
 
+- API docs: every route in a `*.routes.js` file gets an `@openapi` JSDoc block (path, request, every response code), referencing the shared schemas and error responses in `modules/docs/docs.components.js`. Swagger UI is at `http://localhost:8000/api/docs` (`API_DOCS`, off in production by default). After changing a route, run `npm run openapi:export -w be` and commit `be/openapi.json`, which is `fe`'s contract. Try it out for unsafe methods needs `http://localhost:8000` in `CORS_ORIGINS`, because the CSRF origin check applies to it too.
 - Handlers are thin: `validate(chains)` puts the validated, sanitized input on `req.valid`, and handlers read that, never `req.body` or `req.query` (Express 5 re-parses `req.query` on every read, so sanitizers can't write to it).
 - Throw `AppError` (or a helper from `shared/app-error.js`). Express 5 forwards rejected promises, so no try/catch or async wrapper. Error responses use one shape: `{ "error": { "code", "message", ... } }`, and validation errors add `fields: [{ field, message }]`.
 - Every input field, body or query, is built from `middleware/fields.js` (`bodyText`, `bodyEmail`, `bodyPassword`, `queryInt`, …), never from a bare `body()` or `query()`. The builders check the whole value's type first (express-validator otherwise validates array elements one by one, so `?page=1&page=2` would slip through), normalize Unicode, refuse control and invisible characters and `<` `>` in plain text, and limit length. Reject bad input with a message; never strip it silently. Output is still escaped where it's shown.
-- CSRF has three layers, all required: `SameSite=Strict` session cookies (`shared/auth/cookies.js`), `requireJsonBody` (unsafe methods with a body must be `application/json`, else `415`), and `requireTrustedOrigin` (`Origin`, or `Referer`, must be in `CORS_ORIGINS`; a cookie-carrying request with neither is refused). Don't add form-encoded endpoints or relax these without updating AUTH_DFA.
+- Sorting is the same on every list: two query parameters, `sortingParameter` (what to sort by, from that list's allowlist, e.g. `createdAt`, `price`) and `sortingValue` (`ASC` or `DESC`, capitals only), built with `...querySorting(parameters)` from `middleware/fields.js`. The controller fills the list's default for a missing half, and the service maps the name to a column (never SQL from the client) and breaks ties by `id` in the same direction. Never a single `sort=price_asc` value.
+- CSRF has three layers, all required: `SameSite=Strict` session cookies (`shared/auth/cookies.js`), `requireJsonBody` (unsafe methods with a body must be `application/json`, else `415`; the one exception is `multipart/form-data` on exactly `POST /api/v1/staff/products`, for picture uploads, ITEMS_DFA), and `requireTrustedOrigin` (`Origin`, or `Referer`, must be in `CORS_ORIGINS`; a cookie-carrying request with neither is refused). Don't add form-encoded endpoints or relax these without updating AUTH_DFA.
 - CORS uses an explicit origin allowlist from `CORS_ORIGINS` with `credentials: true`, because the session cookie is sent cross-origin.
+- Any time that SQL compares with `now()` must come from the database's clock too (a column default or `now() + interval`), never `new Date()` from Node: the clocks differ by milliseconds or more, and a row stamped by the API can look like the future to Postgres (the `email_outbox.next_attempt_at` bug, COV-4).
 - Sequelize uses migrations only, never `sync()`. `pg` returns `bigint` as a string, so serializers convert ids with `Number()`. Anything that locks admin rows and a user row takes the admin lock first (`User.lockActiveAdmins`), so two requests can't deadlock.
 - Email: call `enqueueEmail({ to, template, data, userId }, { transaction })` from `modules/email` inside the transaction of the change it reports. Never call a provider directly. `EMAIL_TRANSPORT=log` prints emails, links included, to the API log; SendGrid and SMTP become new files in `modules/email/transports/` in M8 (AUTH_DFA 4.6).
-- Under CommonJS, pin `chai@4` and `chai-http@4` (5+ are ESM-only).
 
 ## Skills
 

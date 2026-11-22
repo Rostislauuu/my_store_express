@@ -22,6 +22,8 @@ const { checkEmailDomain } = require("../shared/email/email-domain");
 // Cc: control characters (\n, \t, NUL). Cf: invisible format characters
 // (zero-width space and joiner, soft hyphen, bidi overrides such as U+202E).
 const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
+// The same, except a line break (multiline text such as a description).
+const CONTROL_OR_FORMAT_BUT_NEWLINE = /(?!\n)[\p{Cc}\p{Cf}]/u;
 const CONTROL = /\p{Cc}/u;
 const MARKUP = /[<>]/;
 
@@ -34,10 +36,16 @@ function stringField(where, field, { optional, requiredMessage }) {
   return chain.isString().withMessage(requiredMessage).bail();
 }
 
-/** Free text, such as a name or a search. */
-function textField(where, field, { label, min = 1, max, optional = false, allowMarkup = false }) {
+/**
+ * Free text, such as a name or a search. multiline: line breaks are allowed (\r\n becomes
+ * \n); every other control or invisible character is still refused.
+ */
+function textField(where, field, { label, min = 1, max, optional = false, allowMarkup = false, multiline = false }) {
   return stringField(where, field, { optional, requiredMessage: `Enter ${label}` })
-    .customSanitizer((value) => value.normalize("NFC"))
+    .customSanitizer((value) => {
+      const text = value.normalize("NFC");
+      return multiline ? text.replace(/\r\n?/g, "\n") : text;
+    })
     .trim()
     .isLength({ min })
     .withMessage(`Enter ${label}`)
@@ -46,8 +54,8 @@ function textField(where, field, { label, min = 1, max, optional = false, allowM
     .withMessage(`Use ${max} characters or fewer`)
     .bail()
     .not()
-    .matches(CONTROL_OR_FORMAT)
-    .withMessage("Remove line breaks and hidden characters")
+    .matches(multiline ? CONTROL_OR_FORMAT_BUT_NEWLINE : CONTROL_OR_FORMAT)
+    .withMessage(multiline ? "Remove hidden characters" : "Remove line breaks and hidden characters")
     .bail()
     .custom((value) => allowMarkup || !MARKUP.test(value))
     .withMessage("Remove the < and > characters");
@@ -134,6 +142,19 @@ function enumField(where, field, values, { optional = false } = {}) {
 const bodyEnum = (field, values) => enumField("body", field, values);
 const queryEnum = (field, values) => enumField("query", field, values, { optional: true });
 
+const SORTING_VALUES = ["ASC", "DESC"];
+
+/**
+ * Sorting, the same two query parameters on every list: sortingParameter names what to sort
+ * by, from the list's own allowlist (so a client names a column but never sends SQL), and
+ * sortingValue is ASC or DESC, in capitals. Both are optional; the controller fills in the
+ * list's defaults. Spread into a rule list: [...querySorting(["createdAt", "price"])].
+ */
+const querySorting = (parameters) => [
+  queryEnum("sortingParameter", parameters),
+  queryEnum("sortingValue", SORTING_VALUES),
+];
+
 /** A whole number in the query string, with a default when it's missing. */
 function queryInt(field, { min, max, fallback, label }) {
   const message = `${label} must be a whole number from ${min} to ${max}`;
@@ -148,6 +169,70 @@ function queryInt(field, { min, max, fallback, label }) {
     .toInt();
 }
 
+// An ISO 8601 instant that names its timezone: Z or ±hh:mm.
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * An optional instant in the query string, turned into a Date. A timezone is required,
+ * so the server never guesses whose midnight "2026-11-15" means (fe sends the instant
+ * its own local midnight falls on).
+ */
+function queryDateTime(field, { label }) {
+  const message = `${label} must be a date and time with a timezone, like 2026-11-15T00:00:00.000Z`;
+  return query(field)
+    .optional()
+    .isString()
+    .withMessage(message)
+    .bail()
+    .matches(ISO_INSTANT)
+    .withMessage(message)
+    .bail()
+    // Calendar check: 2026-02-31 is refused, not rolled over to March.
+    .isISO8601({ strict: true, strictSeparator: true })
+    .withMessage(message)
+    .bail()
+    .customSanitizer((value) => new Date(value));
+}
+
+// Postgres integer: the largest value a quantity or price column can hold.
+const INT4_MAX = 2_147_483_647;
+
+/**
+ * A whole number in a JSON body. Must be a JSON number, not a string: "2" is refused,
+ * so the type check covers the whole value. Works with wildcard paths (items.*.quantity).
+ */
+function bodyInt(field, { min, max = INT4_MAX, label, optional = false, message: customMessage }) {
+  const message =
+    customMessage ??
+    (max >= INT4_MAX ? `${label} must be a whole number of ${min} or more` : `${label} must be a whole number from ${min} to ${max}`);
+  const chain = body(field);
+  if (optional) chain.optional({ values: "undefined" });
+  return chain.custom((value) => Number.isInteger(value) && value >= min && value <= max).withMessage(message);
+}
+
+/**
+ * A JSON array of objects, from min to max long. uniqueBy: a key no two elements may share.
+ * Each element's own fields get their own rules (items.*.productId).
+ */
+function bodyArray(field, { min, max, label, uniqueBy }) {
+  return body(field)
+    .custom((value) => Array.isArray(value) && value.length >= min && value.length <= max)
+    .withMessage(`Send ${label} as a list of ${min} to ${max}`)
+    .bail()
+    .custom((value) => value.every((item) => item !== null && typeof item === "object" && !Array.isArray(item)))
+    .withMessage(`Each of ${label} must be an object`)
+    .bail()
+    .custom((value) => !uniqueBy || new Set(value.map((item) => item[uniqueBy])).size === value.length)
+    .withMessage(`Each ${uniqueBy} can appear only once in ${label}`);
+}
+
+/** Requires at least one of several optional body fields. The error lands on the first. */
+function bodyAnyOf(fields, { message }) {
+  return body(fields[0])
+    .custom((_value, { req }) => fields.some((field) => req.body?.[field] !== undefined))
+    .withMessage(message);
+}
+
 module.exports = {
   bodyText,
   queryText,
@@ -156,5 +241,11 @@ module.exports = {
   bodyToken,
   bodyEnum,
   queryEnum,
+  querySorting,
+  SORTING_VALUES,
   queryInt,
+  queryDateTime,
+  bodyInt,
+  bodyArray,
+  bodyAnyOf,
 };

@@ -15,4 +15,15 @@ function idParam(name) {
   };
 }
 
-module.exports = { idParam };
+// uuid ids (reservations): a malformed one is 404 before a query, for the same reason
+// (Postgres would raise 22P02). Also means ids can't be probed by shape.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uuidParam(name) {
+  return function validateUuidParam(req, _res, next) {
+    if (!UUID.test(req.params[name])) throw notFound();
+    next();
+  };
+}
+
+module.exports = { idParam, uuidParam };

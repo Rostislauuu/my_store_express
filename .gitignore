@@ -1,7 +1,9 @@
 node_modules/
 dist/
 coverage/
-.nyc_output/
+
+# Product pictures written by the API (ITEMS_DFA)
+be/uploads/
 
 .env
 .env.*

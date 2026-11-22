@@ -35,7 +35,7 @@ Before stage B, the verified-email gate is off (`REQUIRE_VERIFIED_EMAIL=false`),
 | Password hashing | Argon2id via `argon2`, OWASP parameters, rehash on login when they change | bcrypt silently truncates at 72 bytes |
 | One-time tokens | 32 random bytes, sent once by email, stored only as SHA-256 | Storing them in plain text lets a database leak become an account takeover |
 | Re-authentication | Changing password, changing email and deleting the account require the current password | A stolen session alone could otherwise lock the owner out |
-| CSRF | `SameSite=Strict` cookies, JSON-only bodies (`415` otherwise), and an `Origin` (or `Referer`) allowlist check on unsafe methods; a cookie-carrying request with neither is refused | A CSRF token adds a round trip that these three layers make unnecessary here. `Lax` would also send cookies on top-level GET navigations from other sites, which a JSON API never needs |
+| CSRF | `SameSite=Strict` cookies, JSON-only bodies (`415` otherwise), and an `Origin` (or `Referer`) allowlist check on unsafe methods; a cookie-carrying request with neither is refused. One exception to JSON-only: `POST /api/v1/staff/products` takes `multipart/form-data` for picture uploads, and keeps the other two layers (`ITEMS_DFA.md`) | A CSRF token adds a round trip that these three layers make unnecessary here. `Lax` would also send cookies on top-level GET navigations from other sites, which a JSON API never needs |
 | Brute force | `express-rate-limit` on every credential and token endpoint | No limit lets anyone run a password list against an account |
 | Account deletion | Anonymize the `users` row and remove credentials. Confirmed orders are kept | A hard delete breaks foreign keys from `reservations`, which are the order record |
 | Registration | Logs the user in immediately. Revealing a taken email (`409`) is accepted | Generic "check your inbox" responses hide enumeration but break FE-3's per-field error |
@@ -439,7 +439,7 @@ Paths are relative to `be/` or `fe/` as labelled. The stage letter says when eac
 | `src/middleware/error-handler.js` | A | Single 4-argument handler (EXP-4). `AppError` → `{ error: { code, message, ...extra } }`. `entity.parse.failed` → `400 INVALID_JSON`. Anything else → `500 INTERNAL`, logged with the request id. Express 5 forwards rejected promises here, so no async wrapper is needed |
 | `src/middleware/validate.js` | A | Runs express-validator chains and throws `400 VALIDATION_FAILED` with `fields: [{ field, message }]` (EXP-3) |
 | `src/middleware/require-trusted-origin.js` | A | Unsafe methods whose `Origin` (or, without one, `Referer` origin) is outside `env.corsOrigins` → `403 ORIGIN_NOT_ALLOWED`. Neither header: passes only without session cookies (curl, webhooks); with them, `403`. The M8 webhook route is mounted before it |
-| `src/middleware/require-json-body.js` | A | Unsafe methods with a non-empty body that isn't `application/json` → `415 UNSUPPORTED_MEDIA_TYPE`. Forms on other sites can't send JSON without a CORS preflight |
+| `src/middleware/require-json-body.js` | A | Unsafe methods with a non-empty body that isn't `application/json` → `415 UNSUPPORTED_MEDIA_TYPE`. Forms on other sites can't send JSON without a CORS preflight. Exactly `POST /api/v1/staff/products` may also send `multipart/form-data` (`ITEMS_DFA.md` 4.2) |
 | `src/middleware/fields.js` | A | Rule builders every validator uses: `bodyText`, `queryText`, `bodyEmail`, `bodyPassword`, `bodyToken`, `bodyEnum`, `queryEnum`, `queryInt`. Each checks the whole value's type first (so arrays and objects are refused), normalizes Unicode (NFC; NFKC for passwords), refuses control and invisible format characters, refuses `<` and `>` in plain text, and limits length. Invalid input is rejected with a message, never silently stripped |
 | `src/middleware/rate-limit.js` | A, B | A: `loginLimiter` (IP + email, failures only), `registerLimiter` (IP), `refreshLimiter` (IP, generous), `changePasswordLimiter` (user, failures only), `reauthLimiter` (user, failures only). B: `forgotLimiter` (IP and email), `resetLimiter` (IP), `verifyResendLimiter` (user), `emailChangeLimiter` (user). All return `429 RATE_LIMITED` with `Retry-After`. Memory store now, Redis in M6 |
 | `src/middleware/validate-id-param.js` | A | `idParam("id")`: digits only, 1 to 9223372036854775807. A malformed id → `404 NOT_FOUND` before any query runs |
@@ -486,7 +486,7 @@ All use `underscored: true`. `User` has `id: { type: DataTypes.BIGINT, autoIncre
 | `auth.errors.js` | A | `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `TOKEN_INVALID`, `LAST_ADMIN` |
 | `../audit/` | A | Its own module, because `admin-users` records events too. `recordAudit(type, { subjectId, actorId, req, metadata, transaction })`. Never stores passwords or tokens in `metadata` |
 | `auth.validators.js` | A, B | One chain per endpoint in section 7. Emails: `isEmail`, max 254, no `normalizeEmail()` (Gmail dot removal would change the address). Passwords: 8 to 128, not equal to the email, and a new password must differ from the current one. Tokens: base64url, 43 characters |
-| `auth.service.js` | A | `register`, `login` (dummy-hash path, rehash), `logoutAll`, `changePassword` (row lock, revoke other sessions), `deleteAccount` (sequence 3.9, calls `reservations.releaseForUser(userId, tx)` once M5 exists) |
+| `auth.service.js` | A | `register`, `login` (dummy-hash path, rehash), `logoutAll`, `changePassword` (row lock, revoke other sessions), `deleteAccount` (sequence 3.9, calls `cart.deleteForUser(userId, { transaction })` once M5 exists, which releases a pending hold and deletes the cart) |
 | `email-flows.service.js` | B | `sendVerification`, `verifyEmail`, `requestPasswordReset`, `resetPassword`, `requestEmailChange`, `confirmEmailChange`. Each writes its `email_outbox` rows in the same transaction |
 | `auth.controller.js` | A, B | Thin handlers: call the service, set or clear cookies, shape the response. Every handler sets `Cache-Control: no-store` |
 | `auth.routes.js` | A, B | Routes in section 7, each with its limiter, validator and Swagger JSDoc. Order inside a route: `requireAuth`, limiter, `validate` |
@@ -541,9 +541,9 @@ Table email_outbox {
 
 **Later milestones touch this module:**
 
-- **M5:** `reservations.releaseForUser(userId, tx)` is called by `deleteAccount`, and carts reference `users.id` as `bigint`.
+- **M5:** `cart.deleteForUser(userId, { transaction })` is called by `deleteAccount`, and carts reference `users.id` as `bigint` (`CART_DFA.md`).
 - **M6:** rate-limit stores move to `rate-limit-redis`, falling back to memory if Redis is down.
-- **M7:** an optional fifth job, `auth-cleanup`, runs daily: deletes sessions 30 days after they end, used or expired `auth_tokens` after 7 days, and `audit_events` after one year. The EJS dashboard uses `requireRole("staff")` (EXP-9).
+- **M7:** `auth-cleanup`, one of the three jobs and the one CRON-7's DST test uses, runs daily at 03:00 store time: deletes sessions 30 days after they end, used or expired `auth_tokens` after 7 days, and `audit_events` after one year. The EJS dashboard uses `requireRole("staff")` (EXP-9).
 - **M8:** stage B, plus `User.afterCreate` queueing the welcome email (SEQ-13, MAIL-4). Security notices go out for: password changed, email change requested (to the old address), email changed, account deleted.
 
 ### 4.7 `fe`
@@ -751,14 +751,14 @@ None.
 ## 8. Test Coverage Requirements
 
 - **100% of the new endpoints are covered**, as the template requires: every status in section 7 has at least one test.
-- There's no coverage baseline yet. The nyc thresholds from M3 (COV-5) take its place, and auth must not pull the total below them.
+- There's no coverage baseline yet. The coverage thresholds from M3 (COV-5) take its place, and auth must not pull the total below them.
 - Stage A is built in M2 and tested in M3 (the roadmap's retro-fit step). Stage B is built with its tests.
-- Tests run against `my_store_test` (TEST-7), with factories in `test/factories/` (`user`, `session`, `authToken`) using Faker (TEST-8). Time-based tests use Sinon fake timers (TEST-4).
+- Tests run against `my_store_test` (TEST-7), with factories in `test/factories/` (`createUser`, `createAuthToken`) using Faker (TEST-8); sessions come from a real `POST /auth/login` (`session()` in `test/helpers/api.js`). Time-based tests use Vitest fake timers, `vi.useFakeTimers()` (TEST-4).
 
 | Area | Tests | Tags |
 |---|---|---|
 | Register | `201` cookie attributes (`HttpOnly`, `SameSite=Strict`, `Path`, `Max-Age`) and no secrets in the body. One `400` per rule. `400 INVALID_JSON`. `409` including `Ana@Example.com` after `ana@example.com`. Two concurrent registrations: one `201`, one `409`, one row | `[AUTH]` `[EXP-3]` `[SET-7]` `[SEQ-12]` |
-| Login | `200`. Identical `401` bodies for wrong password and unknown email. Rehash when parameters change (stubbed). `429` after the limit | `[AUTH]` `[TEST-4]` |
+| Login | `200`. Identical `401` bodies for wrong password and unknown email. Rehash when parameters change (a hash made with older parameters). `429` after the limit | `[AUTH]` `[TEST-4]` |
 | Refresh | Rotation issues a new pair and the old token stops working. Reuse after the grace period revokes the session and logs `refresh_reuse_detected`. Reuse inside the grace period returns an access token only. Expired by sliding window and by absolute limit (fake timers). Deleted user | `[AUTH]` |
 | Logout | `logout` ends only the current session and clears both cookies. A second `logout` without cookies still returns `204` | `[AUTH]` |
 | `requireAuth`, `requireRole` | Missing, tampered, expired and `alg: none` tokens. `ver` mismatch. Rank checks for all three roles | `[EXP-1]` |

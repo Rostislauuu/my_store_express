@@ -16,6 +16,9 @@
     "start:be": "npm run start -w be",
     "build": "npm run build -w fe",
     "lint": "npm run lint --workspaces --if-present",
+    "test": "npm test -w be",
+    "test:race": "npm run test:race -w be",
+    "coverage": "npm run coverage -w be",
     "db:migrate": "npm run db:migrate -w be",
     "db:seed": "npm run db:seed -w be",
     "db:reset": "npm run db:reset -w be"

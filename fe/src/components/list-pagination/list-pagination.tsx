@@ -9,7 +9,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 
-type TUsersPaginationProps = {
+type TListPaginationProps = {
   page: number;
   pageSize: number;
   total: number;
@@ -17,7 +17,7 @@ type TUsersPaginationProps = {
   onPageChange: (page: number) => void;
 };
 
-export const UsersPagination = ({ page, pageSize, total, hrefFor, onPageChange }: TUsersPaginationProps) => {
+export const ListPagination = ({ page, pageSize, total, hrefFor, onPageChange }: TListPaginationProps) => {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, total);

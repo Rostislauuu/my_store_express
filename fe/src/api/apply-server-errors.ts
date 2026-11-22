@@ -24,19 +24,29 @@ export const getApiErrorMessage = (error: unknown) => {
 /**
  * Puts each `fields` entry on its form field, and everything else on
  * `root.server`. Field names the form doesn't have (a link's token, say) go to
- * root.server too, so no message is lost.
+ * root.server too, so no message is lost. fieldMap renames API fields to form
+ * fields where they differ ({ priceCents: "price" }). Several messages for one
+ * field (one per refused picture) are joined.
  */
 export const applyServerErrors = <T extends FieldValues>(
   error: unknown,
   setError: UseFormSetError<T>,
   formFields: readonly string[],
+  fieldMap: Readonly<Record<string, string>> = {},
 ) => {
-  const fieldErrors = getApiError(error)?.fields ?? [];
+  const fieldErrors = (getApiError(error)?.fields ?? []).map(({ field, message }) => ({
+    field: fieldMap[field] ?? field,
+    message,
+  }));
   const known = fieldErrors.filter(({ field }) => formFields.includes(field));
   const unknown = fieldErrors.filter(({ field }) => !formFields.includes(field));
 
-  known.forEach(({ field, message }, index) => {
-    setError(field as FieldPath<T>, { message }, { shouldFocus: index === 0 });
+  const messagesByField = new Map<string, string[]>();
+  for (const { field, message } of known) {
+    messagesByField.set(field, [...(messagesByField.get(field) ?? []), message]);
+  }
+  [...messagesByField].forEach(([field, messages], index) => {
+    setError(field as FieldPath<T>, { message: messages.join(" ") }, { shouldFocus: index === 0 });
   });
 
   if (known.length === 0 || unknown.length > 0) {

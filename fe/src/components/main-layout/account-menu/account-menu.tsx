@@ -1,7 +1,7 @@
-import { LogOutIcon, UserIcon, UsersIcon } from "lucide-react";
+import { LogOutIcon, PackageIcon, UserIcon, UsersIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import type { TApiUser } from "@/api/auth";
+import { ROLE_RANK, type TApiUser } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,6 +58,14 @@ export const AccountMenu = ({ user, onLogOut }: TAccountMenuProps) => {
               Account
             </Link>
           </DropdownMenuItem>
+          {ROLE_RANK[user.role] >= ROLE_RANK.staff && (
+            <DropdownMenuItem asChild>
+              <Link to="/staff/products">
+                <PackageIcon />
+                Items
+              </Link>
+            </DropdownMenuItem>
+          )}
           {user.role === "admin" && (
             <DropdownMenuItem asChild>
               <Link to="/admin/users">

@@ -3,7 +3,7 @@
 **Scope:** practical PDP items only. Theoretical items are listed in [section 12](#12-parked-for-the-theory-file) and left for a separate file.
 **Repo:** monorepo with `fe/` (React) and `be/` (Express). No design mockups exist, so the UI follows the rules in [section 7](#7-front-end).
 **Progress:** tracked in [section 13](#13-progress-tracker), which also explains how to compare the repo against this guide.
-**Prepared:** 2026-11-09
+**Prepared:** 2026-11-09. **Last progress check:** 2026-11-20
 
 ---
 
@@ -26,7 +26,7 @@ Build **`my_store`**, a React + Express monorepo for a small e-commerce store on
 
 Using one project also gives better evidence than separate exercises. Each skill is applied under the constraints of the others. For example, the Redis cache has to stay out of the checkout path, and the cron job has to be safe when two workers overlap.
 
-### Three things that do not merge cleanly
+### 1.1 Three things that do not merge cleanly
 
 | Item | Why | How to handle it |
 |---|---|---|
@@ -34,7 +34,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 | **Cart PoC** | The card asks for a *small* runnable slice, so the reviewer should not have to read the whole app | Keep it in one isolated module with its own one-command test (section 6) |
 | **SendGrid 2FA and domain authentication** | These are account and DNS tasks with no code | Do them in the SendGrid dashboard and keep screenshots as evidence |
 
-### Before you start
+### 1.2 Before you start
 
 - **Redis is tagged Develop, but its text is all questions.** I treated it as both: you build the cache here, and the written answers go in the theory file.
 - **All cards are backend, but the project is full-stack.** The React client has no PDP checklist of its own. Its job is to prove the backend's promises reach a real customer, so it stays small and is scoped in section 7.
@@ -69,22 +69,22 @@ Using one project also gives better evidence than separate exercises. Each skill
 | Area | Choice | Why |
 |---|---|---|
 | Repo | npm workspaces: `fe` and `be` | Two packages don't justify Turborepo or Nx. One lockfile, one install |
-| API language | Plain JavaScript, CommonJS, current Node LTS | Matches the "[JS BE]" cards and avoids extra Sequelize and nyc toolchain friction |
+| API language | Plain JavaScript, CommonJS, current Node LTS | Matches the "[JS BE]" cards and avoids extra Sequelize toolchain friction |
 | Framework | Express | Required |
 | Database | PostgreSQL | Required |
 | ORM | Sequelize v6 + sequelize-cli | Required. Use migrations only, never `sync()` |
 | Validation | express-validator | The card asks for a middleware-based library |
 | API docs | swagger-jsdoc + swagger-ui-express | Required |
-| Uploads / views | multer / EJS | Required. Used for product images and a staff dashboard |
+| Uploads / views | multer + `sharp` / EJS | Required. multer takes product images in memory, and `sharp` re-encodes them to WebP with metadata dropped (ITEMS_DFA). EJS renders a staff dashboard |
 | Scheduler | `cron` package, in a separate `worker` process | API replicas can scale without duplicating jobs |
 | Cache | Redis via `ioredis` | Required |
 | Email | `@sendgrid/mail`, Nodemailer for SMTP, Mailpit for local | SDK and SMTP are both required. Mailpit avoids spending trial quota |
 | Auth | `argon2`, `jsonwebtoken`, `cookie-parser`, `express-rate-limit` | Argon2id hashing, short access JWTs with rotating refresh tokens, rate-limited credential endpoints. Details in `AUTH_DFA.md` |
 | Primary keys | `bigint` identity for `users` and, by default, the other domain tables. `uuid` from `gen_random_uuid()` for `sessions`, `audit_events` and `auth_tokens` | Integer keys keep foreign keys and indexes small. Session ids go into tokens and URLs, so they stay unguessable. `pg` returns `bigint` as a string, so serializers convert ids to numbers |
-| Tests | Mocha, Chai, Sinon, Supertest, Chai-HTTP, Nock, Faker | Covers every library on the card. You likely know Jest already, so this adds more to learn |
-| Coverage | nyc | Named on the card and pairs naturally with Mocha |
+| Tests | Vitest, Supertest, Faker, Chai-HTTP (one comparison file), Nock (M8) | One runner for `be` and `fe`. Vitest's `expect` takes Chai-style assertions, and `vi` replaces Sinon for spies, stubs and fake timers. Files run one at a time, each in its own process, because they share one test database |
+| Coverage | `@vitest/coverage-v8` | Built into Vitest and reads native Node coverage, so CommonJS and ESM both work |
 
-**Version trap:** Chai 5+ and Chai-HTTP 5+ are ESM-only, and nyc does not handle native ESM well. With CommonJS, pin `chai@4` and `chai-http@4`.
+**CommonJS trap:** Vitest can't be `require()`d, so `be` turns on `globals: true` and its test files use `describe`, `it` and `expect` without importing them. `vi.mock` only intercepts `import`, not `require()`, so stub by replacing a property (`vi.spyOn(object, "method")`) instead.
 
 The table above covers the repo and `be/`. Front-end choices are in section 7.
 
@@ -112,10 +112,12 @@ my_store/
 ├─ package-lock.json       # the only lockfile
 ├─ docker-compose.yml  .env.example
 ├─ .docs/                  # this guide, DFA and C4 .puml files (location set by the COAX template)
+│  └─ evidence/            # one file per requirement that needs notes or a screenshot (COV-3.md, MAIL-8.png)
 ├─ be/
-│  ├─ package.json  Dockerfile  .nycrc.json  .sequelizerc
+│  ├─ package.json  Dockerfile  vitest.config.mjs  .sequelizerc
 │  ├─ openapi.json         # exported from Swagger, consumed by fe
 │  ├─ db/{migrations,seeders,sql}/
+│  ├─ scripts/             # export-openapi.js
 │  ├─ public/  uploads/  views/
 │  ├─ src/
 │  │  ├─ server.js  worker.js
@@ -124,19 +126,24 @@ my_store/
 │  │  ├─ shared/           # framework-free helpers: errors, logger, shared/auth/, shared/email/ (like fe/src/shared)
 │  │  ├─ jobs/             # one file per job, plus the runner and locking
 │  │  └─ modules/
-│  │     ├─ auth/  catalog/  cart/  email/  webhooks/
+│  │     ├─ auth/  admin-users/  audit/  catalog/  cart/  docs/  email/  health/  webhooks/
 │  │     └─ reservations/  # the PoC, with no Express dependency
-│  └─ test/{unit,integration,race,factories}/
+│  ├─ coverage/            # npm run coverage writes HTML and lcov.info here (gitignored)
+│  └─ test/                # global-setup.mjs (creates and migrates my_store_test), setup.js (env per file)
+│     ├─ unit/  integration/  race/
+│     ├─ factories/        # Faker-backed builders: createUser, createProduct, hold, createAuthToken
+│     └─ helpers/          # api (Supertest, cookie sessions), db, email (queued mail, tokens), rate-limits
 └─ fe/
    ├─ package.json  Dockerfile  nginx.conf  vite.config.ts  components.json
    ├─ e2e/                 # Playwright
    └─ src/
       ├─ app/              # providers, router
-      ├─ layouts/          # main-layout, auth-layout, token-result-layout; one folder each
+      ├─ layouts/          # main-layout, private-layout, auth-layout, token-result-layout; one folder each
       ├─ api/              # Axios client, API calls, generated schema.d.ts, query keys
       ├─ pages/            # one folder per route: <page>-page.tsx and index.ts only
       ├─ components/ui/    # generated by shadcn, one folder per element
       ├─ components/<page>/  # components of one page, e.g. components/login/login-form/
+      ├─ components/guards/  # what the route guards render (access-denied)
       ├─ components/       # reusable composed components, one folder each
       └─ shared/           # Money, QueryState, and similar helpers
 ```
@@ -154,48 +161,48 @@ my_store/
 
 ## 5. Cart design decisions
 
-These go into the DFA. They're settled here because they determine the schema.
+These go into the DFA, [`CART_DFA.md`](CART_DFA.md), which has the details. They're summarized here because they determine the schema.
 
-### Three rules that drive everything
+### 5.1 Three rules that drive everything
 
 1. **A cart is a wishlist. Only a reservation holds stock.** Adding to a cart touches no stock.
 2. **Cart state is derived when it's read, and background jobs never rewrite cart lines.** Availability, price changes and discontinuation are computed by comparing the line to the product. This makes "never silently modifies" true by construction.
 3. **Read-time checks are for the customer, and the reservation is the authority.** The cart view can be out of date a millisecond later. Only the atomic update decides who gets the stock.
 
-### Key columns
+### 5.2 Key columns
 
-- `products`: `price_cents`, `status`, `on_hand`, `reserved`, with `CHECK (reserved >= 0 AND reserved <= on_hand)`. Available stock is `on_hand - reserved`. Price, status and stock share a row so one statement can check all three atomically.
-- `cart_items`: `quantity`, `last_seen_price_cents`, `UNIQUE (cart_id, product_id)`.
-- `reservations`: `status` (`pending`, `confirmed`, `expired`, `released`), `expires_at`, with a partial unique index on `cart_id` where `status = 'pending'`. A double-clicked checkout can't create two holds.
-- `reservation_items`: `quantity`, `unit_price_cents`, which is the locked price.
+- `products`: `price` (integer cents, like every price column), `status`, `on_hand`, `reserved`, with `CHECK (reserved >= 0 AND reserved <= on_hand)`. Available stock is `on_hand - reserved`. Price, status and stock share a row so one statement can check all three atomically.
+- `carts`: one per user, `UNIQUE (user_id)`. The row is what cart writes and checkout lock.
+- `cart_items`: `quantity`, `last_seen_price`, primary key `(cart_id, product_id)`.
+- `reservations`: `status` (`pending`, `confirmed`, `expired`, `released`), `expires_at`, with a partial unique index on `user_id` where `status = 'pending'`. A double-clicked checkout can't create two holds.
+- `reservation_items`: `quantity`, `unit_price`, which is the locked price.
 
-### The five required situations
+### 5.3 The five required situations
 
 | # | Situation | Behaviour |
 |---|---|---|
 | 1 | 3 in cart, 1 left | The line stays at 3 and shows `available: 1`, state `INSUFFICIENT_STOCK`, with actions "reduce to 1" or "remove". `canCheckout` is false until the customer chooses |
 | 2 | Two customers, last unit | The row lock orders the two requests. The first gets a reservation. The second gets a `409` in that same checkout response, naming the product, requested and available quantity. If the other customer's hold later expires, the unit becomes available again |
-| 3 | $50 → $60 in cart | The customer sees $60 and "price changed from $50". They pay the price on the checkout screen. If it changed after rendering, checkout returns `409 PRICE_CHANGED` and creates no hold. Once a reservation exists, its price is locked |
-| 4 | Discontinued, in 8 carts | Soft status change only, never a hard delete. Lines show `DISCONTINUED` and block checkout until removed. A job sends each of the 8 owners one email, and existing holds are honoured. No new reservations are possible |
-| 5 | Cart open for 6 weeks | It's still there and holds no stock. On return, everything is recalculated and every change is shown. After 90 days of inactivity a job archives it, with a warning email 7 days earlier, and it stays restorable |
+| 3 | $50 → $60 in cart | The customer sees $60 and "price changed from $50". They pay the price on the checkout screen. If it changed after rendering, checkout returns `409 CHECKOUT_BLOCKED` with reason `PRICE_CHANGED` and creates no hold. Once a reservation exists, its price is locked |
+| 4 | Discontinued, in 8 carts | Soft status change only, never a hard delete. Lines show `DISCONTINUED` and block checkout until removed. The discontinue transaction queues one email to each of the 8 owners, and existing holds are honoured. No new reservations are possible |
+| 5 | Cart open for 6 weeks | It's still there and holds no stock. On return, everything is recalculated and every change is shown. It never expires: there's one cart per customer and it holds nothing, so there's nothing to clean up |
 
-### Reservation logic
+### 5.4 Reservation logic
 
-Inside one transaction, for each line **sorted by product id** to prevent deadlocks:
+Inside one transaction, after locking the customer's cart row:
 
 ```sql
-UPDATE products
-SET    reserved = reserved + :qty
-WHERE  id = :productId
-  AND  status = 'active'
-  AND  price_cents = :expectedPriceCents
-  AND  on_hand - reserved >= :qty
-RETURNING id;
+SELECT id, status, price, on_hand, reserved
+FROM   products
+WHERE  id = ANY(:productIds)
+ORDER  BY id   -- one lock order for every transaction, so no deadlocks
+FOR    UPDATE;
 ```
 
-- If the update returns zero rows, read the current state of all lines, build a specific reason for each blocker, roll back, and return `409`. Checkout is all-or-nothing.
-- At `READ COMMITTED`, a concurrent request waits on the row lock and then re-checks the `WHERE` clause against the committed row. That re-check is what stops overselling.
-- Confirming payment (mocked) uses `UPDATE reservations SET status = 'confirmed' WHERE id = :id AND status = 'pending' AND expires_at > now()`, so an expired hold can't be paid.
+- Every line is checked on the locked rows with the same `evaluateLine()` the cart view uses, plus `price = expectedPriceCents`. If any line is blocked, roll back and return `409` listing every blocked line. Checkout is all-or-nothing.
+- Otherwise run `UPDATE products SET reserved = reserved + :qty` per line, and insert the reservation and its items with the locked prices.
+- At `READ COMMITTED`, a concurrent checkout waits on the row lock and then reads the committed row. That wait is what stops overselling, and `CHECK (reserved <= on_hand)` backs it up.
+- There's no payment step. "Buy" confirms the reservation: it locks it and requires `status = 'pending' AND expires_at > now()`, so an expired hold can't be bought. It compares no prices, because the hold locked them at checkout.
 - Hold length defaults to 15 minutes, set by environment variable.
 
 ```json
@@ -209,7 +216,7 @@ RETURNING id;
 }
 ```
 
-### Review defense
+### 5.5 Review defense
 
 | Objection | Answer |
 |---|---|
@@ -222,7 +229,7 @@ RETURNING id;
 ## 6. PoC specification
 
 **Location:** `be/src/modules/reservations/`, callable without HTTP or the front end.
-**Run:** `docker compose run --rm test npm run test:race`
+**Run:** `npm run test:race` from the root, with Postgres up (`docker compose up -d`). There's no compose `test` service; add one in M9 if the clean-clone demo needs the suite to run inside Docker.
 
 | Part | Content |
 |---|---|
@@ -237,14 +244,14 @@ RETURNING id;
 3. 50 customers, 10 units: exactly 10 succeed, and `reserved` never exceeds `on_hand`.
 4. Multi-item checkout where one line fails: nothing is held for any line.
 5. Two carts locking the same products in opposite orders: no deadlock.
-6. Price changed before reserve: `409 PRICE_CHANGED`, no hold.
+6. Price changed before reserve: `409 CHECKOUT_BLOCKED` with `PRICE_CHANGED`, no hold.
 7. Expired hold can't be confirmed, and its stock returns.
 8. Double-clicked checkout: one hold.
 
 **Two details that make the race test valid**
 
 - **Pool size must be at least the concurrency level.** If the Sequelize pool has fewer connections than simultaneous calls, the pool queues them and the test passes without any real concurrency.
-- **Include a negative control.** Add a deliberately naive read-then-write version, used only in the test suite, and assert that it *can* oversell. This shows the test detects the bug. Run it in a loop or with an injected delay so the result is reliable.
+- **Include a negative control.** Add a deliberately naive read-then-write version (the same code without `FOR UPDATE`), used only in the test suite, and assert that it *can* oversell. This shows the test detects the bug. Run it in a loop or with an injected delay so the result is reliable.
 
 ---
 
@@ -252,18 +259,18 @@ RETURNING id;
 
 The client's purpose is to make the cart's honesty visible. It should be the quickest part of the PDP for you, so keep the effort on correct states and failure handling, not visuals.
 
-### Working without a design
+### 7.1 Working without a design
 
 There are no mockups, so these rules stand in for them:
 
-1. **Use shadcn's default theme**, with the neutral base colour. No custom palette, fonts or brand work.
-2. **Build screens from shadcn components and Tailwind utilities only.** No hand-written CSS beyond the `src/index.css` that shadcn generates, and leave `components/ui/` as generated unless a component is genuinely missing something.
+1. **Use one light palette, set only in the `:root` tokens of `src/index.css`:** pastel lavender `primary` with dark text, mint `secondary`, peach `accent`. No custom fonts or brand work, and new colours stay light. Because `primary` is light, text on white uses `text-primary-foreground`, not `text-primary`. (This replaced the original "shadcn default, neutral base" rule.)
+2. **Build screens from shadcn components and Tailwind utilities only.** `src/index.css` is the only CSS file. Beyond the theme tokens it holds just the react-datepicker restyle and one unlayered pointer-cursor rule for clickable elements, so components don't add `cursor-pointer`. Leave `components/ui/` as generated unless a component is genuinely missing something.
 3. **One layout shell:** header with catalog, cart badge and account links, plus a content column.
 4. **Every data view handles loading, empty and error states** through one shared `QueryState` component.
-5. **Status is never colour alone.** Each state has text, and all cart wording lives in one file, `cartLineCopy.ts`.
+5. **Status is never colour alone.** Each state has text. Cart line wording lives in one file, `shared/cart/cart-line-copy.ts`, alongside `add-to-cart-copy.ts` and `shared/products/product-copy.ts`.
 6. **Phone width must work**, using Tailwind's responsive prefixes.
 
-### Stack
+### 7.2 Stack
 
 | Area | Choice | Why |
 |---|---|---|
@@ -274,31 +281,32 @@ There are no mockups, so these rules stand in for them:
 | Forms | React Hook Form + Yup, through shadcn's `field` components | Server validation errors map onto fields with `setError`. Build forms with the `form-create-refactor` skill |
 | Notifications | Sonner, shadcn's toast | Only for success messages and unexpected errors. Cart problems appear on the line itself |
 | Image upload | `react-dropzone` styled with Tailwind | shadcn has no dropzone component |
+| Dates | `react-datepicker` + `date-fns`, in a shadcn `Popover` | One range field instead of two native date inputs, with quick ranges. Restyled in `index.css` with the theme tokens instead of the library's stylesheet; `date-fns` also reads and writes the URL's `YYYY-MM-DD` days |
 | API client | Axios + `openapi-typescript` | Types generated from `be/openapi.json` and applied to each Axios call, so the Swagger docs have to stay accurate |
 | Tests | Vitest, React Testing Library, MSW, Playwright | Component tests for cart states, one real end-to-end race |
 
-**shadcn components to add:** `button`, `card`, `input`, `label`, `field`, `select`, `table`, `badge`, `alert`, `dialog`, `skeleton`, `pagination`, `sonner`, `separator`, `dropdown-menu`.
+**shadcn components to add:** `button`, `card`, `input`, `textarea`, `label`, `field`, `select`, `table`, `badge`, `alert`, `alert-dialog`, `dialog`, `skeleton`, `pagination`, `sonner`, `separator`, `dropdown-menu`, `popover`. All are installed.
 
-**Compose these yourself**, since shadcn doesn't ship them: `QuantityStepper` (two `Button`s around an `Input`), `HoldCountdown`, `ImageDropzone`, and `FormInput` (React Hook Form connected to shadcn's `field` and `Input`). Every component lives in its own folder with an `index.ts`.
+**Compose these yourself**, since shadcn doesn't ship them: `QuantityStepper` (two `Button`s around an `Input`), `HoldCountdown`, `ImageDropzone`, `DateRangePicker` (react-datepicker in a `Popover`), and `FormInput` (React Hook Form connected to shadcn's `field` and `Input`). Every component lives in its own folder with an `index.ts`.
 
-### Pages
+### 7.3 Pages
 
 | Route | Access | Purpose | API |
 |---|---|---|---|
-| `/` | Public | Catalog with filter, sort, pagination, synced to the URL | `GET /products` |
+| `/` | Public | "Products": grid filtered by status and created date, with sort and pagination synced to the URL, and add to cart on each card ([`ITEMS_DFA.md`](ITEMS_DFA.md)). The header logo links here | `GET /products`, `POST /cart/items` |
 | `/products/:id` | Public | Details, live availability, add to cart | `GET /products/:id`, `GET /products/:id/availability`, `POST /cart/items` |
 | `/register`, `/login` | Public | Forms showing server validation errors per field | `/auth/register`, `/auth/login` |
 | `/forgot-password`, `/reset-password`, `/verify-email`, `/confirm-email-change` | Public | Links from auth emails | `/auth/password/*`, `/auth/email/*` |
 | `/account` | Any signed-in user | Profile, email, password, delete account | `/auth/*` |
 | `/admin/users` | Admin | Search users and change roles | `GET /admin/users`, `PATCH /admin/users/:id/role` |
-| `/cart` | Customer | Line states, resolve actions, start checkout | `GET /cart`, `PATCH` and `DELETE /cart/items/:id`, `POST /cart/checkout` |
-| `/checkout/:reservationId` | Customer | Locked prices, hold countdown, mock payment | `GET /reservations/:id`, `POST /reservations/:id/confirm`, `POST /reservations/:id/release` |
+| `/cart` | Customer | Line states, resolve actions, start checkout | `GET /cart`, `PATCH` and `DELETE /cart/items/:productId`, `POST /cart/checkout` |
+| `/checkout/:reservationId` | Customer | Locked prices, hold countdown, "Buy" (no payment form) | `GET /reservations/:id`, `POST /reservations/:id/confirm`, `POST /reservations/:id/release` |
 | `/orders/:reservationId` | Customer | Confirmation | `GET /reservations/:id` |
-| `/staff/products` | Staff | Edit price and stock, discontinue, upload images | `/products` write endpoints |
+| `/staff/products` | Staff | "Items", from the profile dropdown: table with the same filters, and a modal to create an item with pictures ([`ITEMS_DFA.md`](ITEMS_DFA.md)). Editing price and stock, discontinuing and managing pictures come in the next DFA | `GET` and `POST /staff/products` |
 
 The EJS dashboard from the Express card stays separate and is served by `be`. It's for operations data: job runs, cache stats and low stock.
 
-### Cart line states
+### 7.4 Cart line states
 
 `GET /cart` returns a `state` for each line, plus `previousPriceCents` when the price has changed since the customer last saw it.
 
@@ -309,20 +317,20 @@ The EJS dashboard from the Express card stays separate and is served by `be`. It
 | `HELD_BY_OTHERS` | "Reserved by another customer. It may come back within 15 minutes." | Remove; refresh | Yes |
 | `OUT_OF_STOCK` | "Out of stock." | Remove | Yes |
 | `DISCONTINUED` | Greyed line, "No longer sold." | Remove | Yes |
-| Any line with `previousPriceCents` | "Price changed from $50.00 to $60.00" | "Got it", which updates `last_seen_price_cents` | No, but it must be on screen before checkout |
+| Any line with `previousPriceCents` | "Price changed from $50.00 to $60.00" | "Got it", which updates `last_seen_price` | No, but it must be on screen before checkout |
 
 The checkout button is disabled while `canCheckout` is false, and the reasons are listed next to it. That is convenience only. Rule 3 in section 5 still applies, and the client must expect the server to refuse.
 
-### Checkout flow
+### 7.5 Checkout flow
 
 1. Send each line's quantity and the `expectedPriceCents` **that was actually rendered**.
 2. On success, go to `/checkout/:reservationId`.
-3. On `409 CHECKOUT_BLOCKED` or `PRICE_CHANGED`, stay on the cart, refetch it, and show the reason on each affected line. A generic error toast isn't acceptable here, because the card requires a clear, specific response.
+3. On `409 CHECKOUT_BLOCKED` (its reasons include `PRICE_CHANGED`, even for a price saved a second before the click) or `CART_CHANGED`, stay on the cart, refetch it, and show the reason on each affected line. For price changes, also say which prices changed and ask the customer to check them and click Checkout again. A generic error toast isn't acceptable here, because the card requires a clear, specific response.
 4. Show a countdown calculated from the server's `expiresAt` and `serverNow`, so a wrong browser clock can't mislead the customer.
 5. If the hold expires, or confirm fails, say so plainly and return to the cart.
 6. Disable the checkout button while the request is in flight. The partial unique index remains the real double-click protection.
 
-### Data freshness
+### 7.6 Data freshness
 
 | Data | Setting | Why |
 |---|---|---|
@@ -333,7 +341,7 @@ The checkout button is disabled while `canCheckout` is false, and the reasons ar
 
 Prices are integer cents, formatted in one `Money` component. Times arrive in UTC and display in the browser's timezone.
 
-### Integration details
+### 7.7 Integration details
 
 - **shadcn setup:** run `npx shadcn@latest init` inside `fe/`, not the repo root, and define the `@/*` path alias in both `tsconfig` and `vite.config.ts`. Commit `components.json` and the generated `components/ui/` files, because shadcn copies source code into your repo instead of installing a package. `npx shadcn@latest add` writes flat files, so move each new file into its own folder and delete any flat duplicates it re-creates for dependencies.
 - **Session:** the JWT goes in an `httpOnly`, `SameSite=Strict` cookie, not `localStorage`, so injected scripts can't read it. The Axios client sets `withCredentials: true`, and the API's CORS config needs `credentials: true` with an explicit origin.
@@ -342,9 +350,9 @@ Prices are integer cents, formatted in one `Money` component. Times arrive in UT
 - **Export the contract:** `npm run openapi:export -w be` writes `openapi.json` without a running server, and `npm run api:types -w fe` regenerates the types.
 - **Day-to-day:** start Postgres and Redis with `docker compose up -d` (by hand), then `npm run dev` runs `be` and `fe` on the host with fast reloads. The compose `be` service is behind the `api` profile, for running the API in a container. The compose `fe` service serves the nginx production build, with `try_files` falling back to `index.html` and the API URL passed as a build argument.
 
-### Front-end testing
+### 7.8 Front-end testing
 
-Keep this small. The nyc thresholds apply to `be` only, and `fe` has no coverage target.
+Keep this small. The coverage thresholds apply to `be` only, and `fe` has no coverage target.
 
 - **Component tests:** every row of the cart state table, plus `409` handling, using MSW.
 - **Playwright, one spec:** two browser contexts, two customers, one last unit. Both click checkout, one lands on the checkout page, and the other sees the specific message on the cart. This is the race test from section 6, seen from the customer's side.
@@ -361,15 +369,32 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | **M1** PostgreSQL by hand | 8 | Create, populate and query tables in `psql`. Run two sessions and watch one `UPDATE` block the other | `db/sql/` scripts committed and the blocking behaviour understood |
 | **M2** API + ORM | 24 | Sequelize, migrations, auth, catalog CRUD, filtering, uploads, views, errors, CORS, Swagger | Catalog works through Swagger UI and all Express items are done |
 | **F1** Client foundation | 10 | Layout shell, typed client, register and login, catalog, product page | A customer can browse and sign in, through real CORS |
-| **M3** Test harness | 12 | Mocha stack, test database, factories, nyc thresholds, retro-fit M2 tests | `npm test` is green and the coverage gate fails when it should |
+| **M3** Test harness | 12 | Vitest, test database, factories, coverage thresholds, retro-fit M2 tests | `npm test` is green and the coverage gate fails when it should |
 | **M4** DFA | 10 | Full COAX document (section 9) | Reviewed by a backend colleague before coding M5 |
 | **M5** Cart + PoC | 24 | Cart API, reservation module, race tests | All section 6 tests pass repeatedly |
-| **F2** Cart + checkout UI | 14 | Cart line states, blockers, `409` handling, hold countdown, mock payment, component tests | Every state in section 7 is reachable from seeded data and tested |
+| **F2** Cart + checkout UI | 14 | Cart line states, blockers, `409` handling, hold countdown, "Buy", component tests | Every state in section 7 is reachable from seeded data and tested |
 | **M6** Redis | 8 | Cache-aside on the catalog, invalidation, eviction, fallback, stats | Hit rate is visible and the app survives Redis being stopped |
-| **M7** Cron | 10 | Worker, four jobs, locking, `job_runs` logging | Overlap and DST tests pass |
+| **M7** Cron | 10 | Worker, three jobs, locking, `job_runs` logging | Overlap and DST tests pass |
 | **M8** Email | 12 | All 9 SendGrid steps | Test, welcome and dynamic emails delivered, webhook events stored |
 | **F3** Staff UI + end-to-end | 8 | Staff products page with image upload, Playwright race spec, `fe` Docker image | Situations 3 and 4 can be triggered live from the staff page |
 | **M9** Hardening | 9 | Close coverage gaps, performance pass, thin CI for both workspaces, review rehearsal | Section 10 demo runs from a clean clone |
+
+**Where it stands (2026-11-20).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. The table still sets which milestone each row belongs to, but what's left now is:
+
+| Milestone | State | Open |
+|---|---|---|
+| M0 | Code done | DOCK-2 to DOCK-5 evidence (the warm-up with a third-party repo) |
+| M1 | Not started | Every `db/sql/` script and the two-session experiment (PG-1 to PG-7). Do this before the M4 review, since the review leans on it |
+| M2 | Mostly done | EJS dashboard (EXP-9), debugging notes (SET-9, EXP-10, SEQ-17), a stored-column getter (SEQ-12), a backfill and a column rename (SEQ-19). Catalog *editing* (price, stock, discontinue, pictures) moved to the next items DFA |
+| F1 | Done except the typed client | FE-2: `openapi-typescript` and the generated types on each call |
+| M3 | Done except reading | Vitest, Supertest, Faker factories, the test database, coverage with its gate, and tests for every endpoint. Left: the reading items TEST-1, TEST-4.1 and TEST-7.1 (theory file). The coverage card's M9 rows (COV-4, 8, 9, 10) were done early, in the same pass. CI uploading LCOV is still M9 |
+| M4 | Drafted | Rendered C4 images and a backend colleague's review. M5 code exists already, so the review now checks the design against the built code |
+| M5 | Done except one call site | CART-9.4 needs the staff discontinue action, which belongs to the next items DFA. SEQ-9 needs the "before" N+1 version, SEQ-22 the pool exhaustion notes |
+| F2 | Built, untested | Component tests for FE-6 and FE-7, which need Vitest, React Testing Library and MSW in `fe` |
+| M6, M7, M8 | Not started | Partial rows exist only where earlier work already covers part (CRON-6, MAIL-2, MAIL-4, MAIL-6) |
+| F3 | Started | Items page with create and upload exists. Missing: editing (FE-9), Playwright (FE-10), the `fe` image (FE-11) |
+
+**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then M1 and the M4 review, then M6, M7, M8 as planned.
 
 **Auth is larger than the hours above assumed.** `AUTH_DFA.md` splits it into stage A (core, inside M2 and F1, roughly +8 hours) and stage B (email flows, inside M8, roughly +8 hours). Adjust after stage A, like the other estimates.
 
@@ -381,18 +406,19 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 - SendGrid is deliberately late because of the trial clock (section 11).
 - Each `F` milestone follows the API it consumes, so the client is built against real endpoints and never against mocks of an API that doesn't exist yet.
 
-### Jobs for M7
+### 8.1 Jobs for M7
 
 | Job | Schedule | Purpose |
 |---|---|---|
-| `release-expired-reservations` | Every minute | Returns stock from expired holds |
+| `release-expired-reservations` | Every minute | Returns stock from expired holds. Until M7 the API runs the same function on an interval |
 | `flush-email-outbox` | Every minute | Sends queued email |
-| `notify-discontinued-carts` | Every 15 minutes | Situation 4, one email per owner |
-| `cart-retention` | Daily at 03:00, store timezone | Situation 5, warning and archive |
+| `auth-cleanup` | Daily at 03:00, store timezone | Deletes ended sessions, used tokens and old audit events (`AUTH_DFA.md` 4.6). The DST test runs against it |
+
+The cart needs no other job: situation 4's emails are queued by the discontinue transaction, and carts never expire (`CART_DFA.md`).
 
 **Overlap protection has two layers.** An in-process flag and a Redis `SET NX PX` lock prevent wasted work. Correctness comes from `FOR UPDATE SKIP LOCKED` in the SQL, because a lock stored in an evicting cache can disappear.
 
-### Rule for M6
+### 8.2 Rule for M6
 
 Redis caches catalog data only. The cart view and reservation always read PostgreSQL, because a cached stock count can't be allowed to influence who gets the last unit.
 
@@ -409,7 +435,7 @@ Redis caches catalog data only. The cart view and reservation always read Postgr
 | 5. C4 Diagrams | **Include them.** The template only allows skipping when there's no architectural change, and this is a new system. Context and Container levels, with `fe`, `be`, `worker`, Postgres and Redis as containers, `.puml` in `.docs/` |
 | 6. Database Structure | New tables, columns, indexes and constraints. Note that nothing is changed or removed, because the project is new |
 | 7. API Documentation | Cart, checkout and confirm endpoints, with every `409` shape |
-| 8. Test Coverage Requirements | 100% of new endpoints tested, as the template requires. No baseline exists to protect, so say that nyc thresholds take its place |
+| 8. Test Coverage Requirements | 100% of new endpoints tested, as the template requires. The cart DFA was written before any baseline existed, so it named the thresholds instead. DFAs written from now on name the baseline (`.docs/evidence/COV-3.md`: 98 / 91 / 99 / 99 on 2026-11-20) and require the totals to stay above the gate (85 / 80) |
 
 Your card asks you to explain any skipped section in the document instead of omitting it.
 
@@ -419,7 +445,7 @@ Your card asks you to explain any skipped section in the document instead of omi
 
 This section defines what is required, and [section 13](#13-progress-tracker) records how far along each item is. "Evidence" is what you show the reviewer. Paths are relative to `be/`, except in the Front end table. Anything described as notes or a screenshot is saved in `.docs/evidence/`, and the README can link to it.
 
-### Setup express.js project
+### 10.1 Setup express.js project
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -434,14 +460,14 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | SET-9 | Debug routing and middleware issues | `--inspect` debugging, documented 404 and order bugs | Notes in README | M2 |
 | SET-10 | Swagger docs | `/api/docs` | Live UI | M2 |
 
-### Express.js basics
+### 10.2 Express.js basics
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
 | EXP-1 | Custom middlewares | `requireAuth`, `requireRole`, `requestId` | Tests | M2 |
 | EXP-2 | Execution order and request flow | Raw-body webhook route before `express.json()` | M8 webhook works | M2, M8 |
 | EXP-3 | Validation via middleware | express-validator chains and a shared result handler | `400` tests | M2 |
-| EXP-4 | Centralized error handling | Single 4-argument handler, async wrapper | Tests | M2 |
+| EXP-4 | Centralized error handling | Single 4-argument handler. No async wrapper: Express 5 forwards rejected promises | Tests | M2 |
 | EXP-5 | Consistent API errors | `AppError` and one JSON shape | Tests | M2 |
 | EXP-6 | CORS | `cors` package with an env allowlist | Allowed and blocked origin tests, plus `fe` calling from its own origin | M2, F1 |
 | EXP-7 | File upload and processing | multer product images, type and size limits | Upload tests | M2 |
@@ -449,7 +475,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | EXP-9 | Template engine | EJS staff dashboard: stock, job runs, cache stats | Page | M2, M7 |
 | EXP-10 | Debug middleware and request issues | Trace logging per middleware, documented cases | Notes in README | M2 |
 
-### PostgreSQL basics
+### 10.3 PostgreSQL basics
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -461,7 +487,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | PG-6 | Updates and deletions | Restock and archive, always preceded by a `SELECT` of the same `WHERE` | Script | M1 |
 | PG-7 | Transactions | Two-session blocking experiment, rollback demo | Notes feed the DFA | M1 |
 
-### Sequelize ORM
+### 10.4 Sequelize ORM
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -470,7 +496,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | SEQ-3 | Maintainable model structure | One file per model, central association setup | `src/models/` | M2 |
 | SEQ-4 | Models and fields | All section 4 tables | Models | M2 |
 | SEQ-5 | CRUD | Catalog service | API tests | M2 |
-| SEQ-6 | Filtered, paginated, sorted queries | `GET /products?status=&minPrice=&sort=&page=` | API tests | M2 |
+| SEQ-6 | Filtered, paginated, sorted queries | `GET /products?status=&createdFrom=&createdTo=&sortingParameter=&sortingValue=&page=` (`ITEMS_DFA.md`) | API tests | M2 |
 | SEQ-7 | Model relationships | `hasMany`, `belongsTo`, `belongsToMany` | Models | M2 |
 | SEQ-8 | Eager loading | Cart → items → product → images | Cart service | M5 |
 | SEQ-9 | Avoid N+1 | Write the N+1 version first, then fix it, with a test asserting query count | Test | M5 |
@@ -490,36 +516,36 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | SEQ-23 | Log and inspect SQL | `logging` with `benchmark: true`, env flag | Dev output | M2 |
 | SEQ-24 | Debug ORM and performance | `EXPLAIN ANALYZE` a slow query before and after an index | Notes in README | M9 |
 
-### Testing basics
+### 10.5 Testing basics
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
-| TEST-1 | Unit testing basics | Pure `evaluateCartLine()` decision table | `test/unit` | M3, M5 |
-| TEST-2 | Framework setup | Mocha, Chai, `.mocharc` | `npm test` | M3 |
+| TEST-1 | Unit testing basics | Pure `evaluateLine()` decision table | `test/unit` | M3, M5 |
+| TEST-2 | Framework setup | Vitest, `vitest.config.mjs` | `npm test` | M3 |
 | TEST-3 | Test cases and assertions | Price, validation, cart state helpers | `test/unit` | M3 |
-| TEST-4 | Mocking and stubbing (Sinon) | Stub email transport, fake timers, spies on cache | Tests | M3, M7 |
-| TEST-5 | Async testing | Promises, async/await, one callback-style test | Tests | M3 |
-| TEST-6 | API testing | Supertest on all endpoints, Chai-HTTP on one for comparison | `test/integration` | M3 |
+| TEST-4 | Mocking and stubbing (`vi`) | Stub email transport and DNS, simulated Postgres outages, fake `Date` and `setInterval`, spies on the cache (M7) | `test/unit/email-domain.test.js`, `test/integration/background-jobs.test.js` | M3, M7 |
+| TEST-5 | Async testing | Promises, async/await, callback-style tests wrapped in a Promise (Vitest has no `done`) | `test/integration/callback-style.test.js` | M3 |
+| TEST-6 | API testing | Supertest on all endpoints, Chai-HTTP on two for comparison | `test/integration`, `chai-http.test.js` | M3 |
 | TEST-7 | Test DB with Sequelize | `my_store_test`, migrated per run, cleaned per test | Test setup | M3 |
-| TEST-8 | Faker | Factories for users, products, carts | `test/factories` | M3 |
+| TEST-8 | Faker | Seeded factories for users, products, carts, holds and email tokens | `test/factories` | M3 |
 | TEST-9 | Nock | Mock SendGrid API success and failure | Email tests | M8 |
 
-### Code coverage
+### 10.6 Code coverage
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
 | COV-1 | Generate reports | `npm run coverage` | Report | M3 |
-| COV-2 | Configure collection | `.nycrc.json`, `all: true` | Config | M3 |
-| COV-3 | Read and analyze | Written notes on the first baseline | Notes | M3 |
-| COV-4 | Find weak areas | List uncovered branches, prioritized by risk | Notes | M9 |
-| COV-5 | Minimum thresholds | Lines, statements, functions 85, branches 80, with `check-coverage` | Failing gate demo | M3 |
-| COV-6 | Exclude files | Migrations, seeders, config, tests | Config | M3 |
+| COV-2 | Configure collection | `coverage` in `vitest.config.mjs`, `include: ["src/**/*.js"]` | Config | M3 |
+| COV-3 | Read and analyze | Written notes on the first baseline | `COV-3.md` | M3 |
+| COV-4 | Find weak areas | List uncovered branches, prioritized by risk | `COV-4.md` | M9 |
+| COV-5 | Minimum thresholds | Lines, statements, functions 85, branches 80, in `coverage.thresholds` | Failing gate demo, `COV-5.md` | M3 |
+| COV-6 | Exclude files | Only `src` is included, so migrations, seeders and tests fall outside; `server.js`, `config/**` and `modules/docs/**` are excluded | Config | M3 |
 | COV-7 | HTML and LCOV | Both reporters, LCOV uploaded in CI | Artifacts | M3, M9 |
-| COV-8 | Improve without meaningless tests | Show the negative control: the naive version gets high coverage and still oversells | Race suite | M5, M9 |
-| COV-9 | How mocking affects coverage | Same module measured with stubs and with a real DB | Notes | M9 |
-| COV-10 | Debug wrong coverage | Reproduce missing files without `all: true`, and child-process gaps | Notes | M9 |
+| COV-8 | Improve without meaningless tests | Show the negative control: the naive version gets high coverage and still oversells | Race suite, `COV-8.md` | M5, M9 |
+| COV-9 | How mocking affects coverage | Same module measured with stubs and with a real DB | `COV-9.md` | M9 |
+| COV-10 | Debug wrong coverage | Reproduce untested files missing without `coverage.include`, and child-process gaps | `COV-10.md` | M9 |
 
-### Redis for caching
+### 10.7 Redis for caching
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -533,19 +559,19 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | REDIS-8 | Drawbacks | Redis down falls back to DB (tested), stampede noted | Test | M6 |
 | REDIS-9 | Monitoring | `INFO`, hit ratio, memory on the dashboard | Dashboard | M6 |
 
-### Cron Jobs
+### 10.8 Cron Jobs
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
 | CRON-1 | Create and configure | `worker.js`, job registry | Repo | M7 |
-| CRON-2 | Recurring tasks with a package | `cron` package, four jobs | Worker logs | M7 |
+| CRON-2 | Recurring tasks with a package | `cron` package, three jobs | Worker logs | M7 |
 | CRON-3 | Configure frequency | Expressions in env-overridable config | Config | M7 |
 | CRON-4 | Start, stop, test locally | `CRON_ENABLED`, SIGTERM drain, `npm run job -- <name>` | Demo | M7 |
 | CRON-5 | Log and debug | `job_runs` table with duration, count, error | Dashboard | M7 |
 | CRON-6 | Prevent overlap | Flag, Redis lock, `SKIP LOCKED` | Two-worker test | M7 |
 | CRON-7 | Scheduling and timezone issues | `TIMESTAMPTZ`, explicit timezone, DST-day test | Test | M7 |
 
-### SendGrid
+### 10.9 SendGrid
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -554,12 +580,12 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | MAIL-3 | Test email to yourself | `npm run email:test` | Received email | M8 |
 | MAIL-4 | Transactional welcome template | Sent on registration | Received email | M8 |
 | MAIL-5 | SMTP relay | Nodemailer transport, `EMAIL_TRANSPORT=smtp` | Received email | M8 |
-| MAIL-6 | Dynamic template with placeholders | `cart-changed` with `{{firstName}}` and `{{#each items}}` | Received email | M8 |
+| MAIL-6 | Dynamic template with placeholders | `cart-changed` with `{{name}}` and `{{#each items}}` | Received email | M8 |
 | MAIL-7 | Event webhooks | Signature check, dedupe on `sg_event_id`, tunnel for local | `email_events` rows | M8 |
 | MAIL-8 | 2FA on the account | Dashboard | Screenshot | M8 |
 | MAIL-9 | Domain authentication | DNS records for your domain | Verified status | M8 |
 
-### Docker
+### 10.10 Docker
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -570,24 +596,24 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | DOCK-5 | Access and confirm | Open the service and verify it | Screenshot | M0 |
 | DOCK-6 | Apply it to your own project (extra) | Multi-stage Dockerfile, compose with healthchecks and volumes | Clean-clone demo | M0, M9 |
 
-### Shopping Cart
+### 10.11 Shopping Cart
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
 | CART-1 | Add with quantity | `POST /cart/items` | API test | M5 |
-| CART-2 | Change quantity or remove | `PATCH` and `DELETE /cart/items/:id` | API test | M5 |
+| CART-2 | Change quantity or remove | `PATCH` and `DELETE /cart/items/:productId` | API test | M5 |
 | CART-3 | View with current price and availability | `GET /cart` | API test | M5 |
 | CART-4 | Checkout holds stock | `POST /cart/checkout` | Race suite | M5 |
 | CART-5 | Never reach checkout unfulfillable | `canCheckout`, atomic reserve | Tests | M5 |
-| CART-6 | No double sale of the last unit | Conditional `UPDATE` | Race suite | M5 |
+| CART-6 | No double sale of the last unit | Locked read (`FOR UPDATE`), then increment | Race suite | M5 |
 | CART-7 | Seen price is paid price | `expectedPriceCents`, locked line price | Tests | M5 |
 | CART-8 | No silent changes | Derived state, rule 2 | Tests | M5 |
-| CART-9 | Situations 1–5 | Section 5 table | One test per situation | M5, M7 |
-| CART-10 | DFA document | Section 9 | `.docs/` | M4 |
+| CART-9 | Situations 1–5 | Section 5 table | One test per situation | M5 |
+| CART-10 | DFA document | Section 9 | `.docs/CART_DFA.md` | M4 |
 | CART-11 | PoC code | Section 6 | `npm run test:race` | M5 |
 | CART-12 | Review defense | Section 5 | Rehearsal | M9 |
 
-### Front end (not a PDP card)
+### 10.12 Front end (not a PDP card)
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
@@ -598,12 +624,12 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | FE-5 | Product page | Live availability, add to cart | Demo | F1 |
 | FE-6 | Cart line states | Section 7 state table | Component tests | F2 |
 | FE-7 | Checkout blockers and `409` handling | Reasons shown per line | Component tests | F2 |
-| FE-8 | Hold countdown, mock payment, expiry | Server-based countdown | Demo | F2 |
+| FE-8 | Hold countdown, "Buy", expiry | Server-based countdown | Demo | F2 |
 | FE-9 | Staff product management | Price, stock, discontinue, image upload | Demo | F3 |
 | FE-10 | Two-customer race in the browser | Playwright with two contexts | E2E spec | F3 |
 | FE-11 | Production container | Multi-stage build, nginx with SPA fallback | Compose demo | F3 |
 
-### Final demo, from a clean clone
+### 10.13 Final demo, from a clean clone
 
 1. `docker compose up`, then migrate and seed.
 2. Open two browser windows as two customers, plus a staff window, and walk through the five situations in the UI.
@@ -611,7 +637,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 4. Show the worker releasing an expired hold in `job_runs`.
 5. Show the cache hit rate, then stop Redis and show the API still working.
 6. Register a user, show the welcome email, then the webhook event row.
-7. Open the coverage report and show the gate failing when a test is removed.
+7. Run `npm run coverage` and open `be/coverage/index.html`, then show the gate failing with `npm run coverage -- test/unit` (COV-5).
 
 ---
 
@@ -621,9 +647,11 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 |---|---|
 | **SendGrid has no permanent free plan.** New accounts get a 60-day trial at 100 emails a day, and paid plans start around $20 a month | Build and test against Mailpit first. Create the account only at M8, and finish the 9 steps inside the trial |
 | **Domain authentication needs a domain with DNS access** | Sort out a cheap domain or a subdomain you control before M8. Confirm during signup that the trial includes this |
-| **Webhooks need a public URL** | Use a tunnel such as cloudflared or ngrok during development || **Scope creep from the size of the project** | Payment stays mocked. No real orders or shipping |
+| **Webhooks need a public URL** | Use a tunnel such as cloudflared or ngrok during development |
+| **Scope creep from the size of the project** | No payment provider (no Stripe or other): "Buy" confirms the hold and nothing is charged. No separate orders table, no shipping |
 | **The comfortable front-end work crowds out the backend learning** | The client is limited to the section 7 pages. No visual polish, since there's no design to match, and each `F` milestone starts only after its API milestone is done |
 | **Race test passes for the wrong reason** | Pool size rule and negative control from section 6 |
+| **Flaky tests: pass alone, fail together or now and then** | Suites run one at a time on one database; compare SQL `now()` only with times the database wrote (the outbox bug in `COV-4.md` came from mixing clocks); run any new timer or concurrency test 10 to 15 times before calling it done |
 | **Staff reduce stock below what's held** | The `CHECK` constraint rejects it. Return a clear `409` stating how many units are held |
 | **Real keys committed to the repo** | `.env` in `.gitignore`, only `.env.example` committed. Rotate any key that leaks |
 | **The reviewer wants different card boundaries** | Confirm the single-project approach with your PDP mentor before M0 |
@@ -643,19 +671,307 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 
 ## 13. Progress tracker
 
-This is the single record of what's finished. Section 10 stays the definition of each requirement, and bundled rows from it are split here into numbered parts such as `CART-9.1`.
+This is the single record of what's finished. Each table lists the card's own items, word for word from the PDP card screenshots (`be-pdp-1.jpg` to `be-pdp-14.jpg`, next to the repo). [Section 10](#10-requirement-traceability) explains how each item is built here and what to show the reviewer, using the same IDs. A card item that bundles several steps is split into numbered parts such as `CART-9.1`.
+
+Practical items come first, in roadmap order. Theory ("You should know" lists and the question-only cards) is listed at the end and answered in a separate file.
 
 To compare your work against the guide, ask: **"Run the PDP progress check from section 13."**
 
-### Column meanings
+### 13.1 Summary
+
+| Card | Card # | Items | ✅ Done | 🟡 Partial | ⬜ Todo | Milestones |
+|---|---|---|---|---|---|---|
+| [Boot up project in Docker](#133-boot-up-project-in-docker) | 13 | 5 + 1 extra | 1 | 1 | 4 | M0, M9 |
+| [Setup express.js project](#134-setup-expressjs-project) | 15 | 10 | 9 | 0 | 1 | M0, M2, M3 |
+| [Express.js basics](#135-expressjs-basics) | 14 | 10 | 7 | 1 | 2 | M2, M7, M8 |
+| [PostgreSQL basics](#136-postgresql-basics) | 9 | 7 | 0 | 3 | 4 | M1 |
+| [Sequelize ORM](#137-sequelize-orm) | 10 | 24 | 18 | 5 | 1 | M2, M5, M9 |
+| [Testing basics](#138-testing-basics) | 12 | 15 | 11 | 0 | 4 | M3, M7, M8 |
+| [Code coverage](#139-code-coverage) | 11 | 10 | 10 | 0 | 0 | M3, M9 |
+| [Shopping Cart with Stock Awareness](#1310-shopping-cart-with-stock-awareness) | n/a | 20 | 15 | 2 | 3 | M4, M5, M9 |
+| [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 0 | 0 | 9 | M6 |
+| [Cron Jobs](#1312-cron-jobs) | 1 | 7 | 0 | 1 | 6 | M7 |
+| [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 0 | 3 | 6 | M8 |
+| [Front end](#1314-front-end-not-a-pdp-card) (not a PDP card) | n/a | 16 | 5 | 9 | 2 | M0, F1, F2, F3 |
+
+Auth (stage A of `AUTH_DFA.md` and the email outbox) is built, but it isn't a card of its own here. It counts only where it satisfies a card item above, and the notes say where.
+
+### 13.2 Column meanings
 
 | Column | Values |
 |---|---|
-| **Status** | `todo`: nothing exists. `partial`: started, or only some of it works. `failing`: built, but its check fails. `done`: the check passes |
-| **Type** | `test`: proven by a passing test or command. `code`: confirmed by reading the named code. `manual`: proven by a file in `.docs/evidence/` |
-| **Stage** | The milestone by which the row must be finished |
+| **Status** | ⬜ `todo`: nothing exists. 🟡 `partial`: started, or only some of it works; the note says what's missing. ✅ `done`: the item is implemented in this project, or its evidence file exists. ❌ `failing`: built, but its check or tagged test fails. ➖: covered by the row the note names |
+| **Stage** | The milestone by which the item must be finished |
+| **Notes** | Where it's implemented, what's missing, or why it can't be checked from the code. "Evidence" names the file in `.docs/evidence/` that proves an item the code can't show |
 
-### Conventions that make checks reliable
+### 13.3 Boot up project in Docker
+
+Card 13. **Task:** Docker Quick Start. **Objective:** To install Docker, and run existing Docker projects.
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| DOCK-1 | **Installation:** Install Docker on your local machine. You can find installation instructions for your specific operating system on the official Docker website: https://docs.docker.com/get-docker/ | ✅ done | M0 | Docker Desktop is installed; the compose stack ran on 2026-11-14 |
+| DOCK-2 | **Hello World:** Verify that you see the "Hello from Docker!" message, indicating a successful Docker installation. | ⬜ todo | M0 | Can't be checked from the code. Run `docker run hello-world` and save the output. Evidence: `DOCK-2.md` |
+| DOCK-3 | **Clone a Docker Project:** Find a simple Docker project on a version control platform like GitHub. Clone the project to your local machine using Git. | ⬜ todo | M0 | Happens outside this repo, so it can't be checked from the code. Name the project. Evidence: `DOCK-3.md` |
+| DOCK-4 | **Run the Docker Project:** Navigate to the root directory of the cloned Docker project using the terminal or command prompt. Look for a docker-compose.yml file or instructions on how to run the project. Use the appropriate commands (usually docker-compose up) to start the Docker containers defined in the project. | ⬜ todo | M0 | Outside this repo. Evidence: `DOCK-4.md` with the running containers |
+| DOCK-5 | **Access the Project:** Once the Docker containers are running, access the project in a web browser or through any specified endpoints. Confirm that the application or service provided by the Docker project is working as expected. | ⬜ todo | M0 | Outside this repo. Evidence: `DOCK-5.png` |
+| DOCK-6 | *Extra, not on the card:* apply it to your own project | 🟡 partial | M0, M9 | `be/Dockerfile` (multi-stage: `dev`, `prod`) and `docker-compose.yml` with healthchecks and volumes exist. Missing: the `fe` image (FE-11) and the clean-clone demo |
+
+### 13.4 Setup express.js project
+
+Card 15. You should be able to:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| SET-1 | create and initialize a basic Express.js application | ✅ done | M0 | `be/src/app/create-app.js` builds the app; only `server.js` calls `listen` |
+| SET-2 | install and configure Express.js using npm | ✅ done | M0 | Workspace scripts in `package.json`, `.env.example`, `config/env.js` |
+| SET-3 | create and organize API routes | ✅ done | M2 | One router per module under `/api/v1` (`app/routes.js`): `auth`, `admin/users`, `products`, `staff/products`, `cart`, `reservations` |
+| SET-4 | handle HTTP request and response objects | ✅ done | M2 | Controllers read params, validated body and cookies, and set status codes and cookies (`modules/auth/auth.controller.js`) |
+| SET-5 | create controller functions and connect them to routes | ✅ done | M2 | Routes → controllers → services in `auth` and `admin-users` |
+| SET-6 | configure and use global middlewares | ✅ done | M2 | `requestId`, `requestLogger`, `helmet`, `cors` and the CSRF checks in `app/create-app.js` |
+| SET-7 | parse JSON request bodies and handle request validation basics | ✅ done | M2 | `express.json({ limit: "100kb" })`, `validate()` with `middleware/fields.js`; malformed JSON answers `400 INVALID_JSON` |
+| SET-8 | run and test the application locally | ✅ done | M0, M3 | `npm run dev` runs both apps; `npm test` runs the Vitest suites against `my_store_test` (224 passing on 2026-11-20), `npm run coverage` adds the coverage gate |
+| SET-9 | debug common routing and middleware issues | ⬜ todo | M2 | A learning item the code can't show. Reproduce a routing or middleware bug and its fix. Evidence: `SET-9.md` |
+| SET-10 | configure basic API documentation using Swagger | ✅ done | M2 | swagger-jsdoc reads the `@openapi` block above each route; Swagger UI at `/api/docs`, raw document at `/api/openapi.json` (`modules/docs/`, off in production unless `API_DOCS=true`). `npm run openapi:export -w be` writes `be/openapi.json`. Every route has its block, catalog and cart included; `be/openapi.json` re-exported on 2026-11-15 |
+
+### 13.5 Express.js basics
+
+Card 14. You should be able to:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| EXP-1 | create and use custom Express.js middlewares | ✅ done | M2 | `middleware/`: `require-auth`, `require-role`, `request-id`, `require-json-body`, `require-trusted-origin`, `rate-limit`, `no-store`, `validate-id-param`, `multipart` |
+| EXP-2 | understand middleware execution order and request flow | 🟡 partial | M2, M8 | The order is deliberate and commented in `app/create-app.js` (request id → logger → helmet → CORS → CSRF → JSON → routes → 404 → errors). The raw-body webhook route before `express.json()` (M8) completes it. "Understand" is also a theory point |
+| EXP-3 | validate request data using middleware-based validation libraries | ✅ done | M2 | express-validator chains through `validate()`; `400` with per-field `fields` |
+| EXP-4 | configure and use centralized error handling | ✅ done | M2 | One 4-argument `errorHandler` (`middleware/error-handler.js`); Express 5 forwards async rejections |
+| EXP-5 | handle and format API errors consistently | ✅ done | M2 | `AppError` and one `{ error: { code, message } }` shape, including `404`, `413` and `503` |
+| EXP-6 | configure CORS using the cors package | ✅ done | M2, F1 | `cors` with the `CORS_ORIGINS` allowlist and `credentials: true`; `fe` calls it from port 3000 |
+| EXP-7 | upload and process files using libraries like multer | ✅ done | M2 | `POST /staff/products`: multer in memory with count and size limits, magic-byte check, `sharp` re-encode to WebP at two sizes with metadata dropped (`middleware/multipart.js`, `shared/images/`, ITEMS_DFA). `test/unit/images.test.js`, `test/integration/catalog.test.js` |
+| EXP-8 | serve static files in an Express.js application | ✅ done | M2 | `/uploads` through `express.static`, year-long immutable cache, `Cross-Origin-Resource-Policy: same-site` so `fe` can show pictures (`create-app.js`). Tested in `catalog.test.js` |
+| EXP-9 | configure and use template engines | ⬜ todo | M2, M7 | EJS staff dashboard: stock, job runs, cache stats |
+| EXP-10 | debug common middleware and request processing issues | ⬜ todo | M2 | A learning item the code can't show. Evidence: `EXP-10.md` |
+
+### 13.6 PostgreSQL basics
+
+Card 9. Should know:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| PG-1 | Creating tables/databases | 🟡 partial | M1 | The app's tables are created by raw SQL migrations. Missing: the hand-written `db/sql/01_schema.sql` run in `psql` |
+| PG-2 | Populating and querying tables | ⬜ todo | M1 | `db/sql/02_seed.sql` and `03_queries.sql` |
+| PG-3 | Table joins | ⬜ todo | M1 | Carts with products and users |
+| PG-4 | Foreign keys | 🟡 partial | M1 | Migrations use `ON DELETE CASCADE` and `SET NULL`. Missing: the script comparing `RESTRICT` and `CASCADE` |
+| PG-5 | Aggregate functions | ⬜ todo | M1 | Units held per product, revenue, carts per discontinued item |
+| PG-6 | Updates/deletions | ⬜ todo | M1 | Restock and archive, each preceded by a `SELECT` with the same `WHERE` |
+| PG-7 | Transactions | 🟡 partial | M1 | Services use transactions with row locks (`User.lockActiveAdmins`). Missing: the two-session blocking experiment and a rollback. Evidence: `PG-7.md` |
+
+### 13.7 Sequelize ORM
+
+Card 10. You should be able to:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| SEQ-1 | setup and configure Sequelize ORM in a Node.js project | ✅ done | M2 | `config/database.js`, `be/.sequelizerc`, `models/index.js` |
+| SEQ-2 | connect Sequelize to PostgreSQL or MySQL databases | ✅ done | M2 | `server.js` calls `authenticate()` at startup; `/health` reports `database: up` or `down` |
+| SEQ-3 | structure models and database entities in a maintainable way | ✅ done | M2 | One file per model; associations wired in `models/index.js` |
+| SEQ-4 | create models and define model fields | ✅ done | M2 | `User`, `Session`, `AuditEvent`, `AuthToken`, `EmailOutbox`, `Product`, `ProductImage`, `Cart`, `CartItem`, `Reservation`, `ReservationItem` |
+| SEQ-5 | perform CRUD operations using Sequelize models | ✅ done | M2 | Create, read, update and delete in the auth and admin services (account deletion destroys the user's sessions and anonymizes the user). The catalog creates and lists products (`catalog.service.js`); editing them comes with the next DFA |
+| SEQ-6 | build filtered, paginated, and sorted database queries | ✅ done | M2 | `GET /admin/users`: search and role filter, a fixed newest-first order, `limit` and `offset` (`admin-users.service.js`). `GET /products` and `GET /staff/products`: status and created-date filters, sorting by `sortingParameter` (`createdAt`, `price`) and `sortingValue` (`ASC`, `DESC`) with an `id` tie-break in the same direction (`querySorting()` in `middleware/fields.js`), pagination (`catalog.service.js`) |
+| SEQ-7 | define and use model relationships correctly | ✅ done | M2 | Auth models, plus `Product`, `Cart`, `CartItem`, `Reservation` and `ReservationItem`, with `belongsToMany` between carts and products through `cart_items`. `GET /cart` and reservation loading query through them. `Product` `hasMany` `ProductImage`, and `hasOne` `cover` through an association scope |
+| SEQ-8 | fetch related data efficiently using eager loading | ✅ done | M5 | `GET /cart` loads lines with their cart and product in one query, and reservations load items with their products (`cart.service.js`, `reservations.service.js`). Each cart line and each product list row joins its cover picture in the same query |
+| SEQ-9 | understand and avoid simple N+1 query problems | 🟡 partial | M5 | Query-count test: `GET /cart` is 2 queries for 1 line and for 20 (`test/integration/cart.test.js`), and `GET /products` is 2 for any page size (`catalog.test.js`). Missing: the N+1 version written first, for the before and after |
+| SEQ-10 | create and manage reusable model scopes | ✅ done | M2, M7 | `defaultScope` and `withSecrets` on `User`, scopes on `AuthToken`, `active` and `inStock` on `Product`, `pending` and `expiredHolds` on `Reservation` |
+| SEQ-11 | add model-level validation and understand its limitations | ✅ done | M2, M5 | Validators on every model, backed by `CHECK` constraints. A raw `UPDATE` skips the validators and is stopped by `products_reserved_check` (`test/integration/cart.test.js`) |
+| SEQ-12 | use getters, setters, and virtual fields | 🟡 partial | M2 | Email-normalizing setter and `password` virtual on `User`, `availableQuantity` virtual on `Product`. Missing: a getter on a stored column (price getter on products) |
+| SEQ-13 | use lifecycle hooks for common business logic | ✅ done | M2 | `beforeSave` hashes the password (`models/user.js`) |
+| SEQ-14 | create and use raw SQL queries when needed | ✅ done | M5 | The outbox claim query, and the reservation's locked `SELECT … ORDER BY id FOR UPDATE` and stock `UPDATE`s (`modules/reservations/reservations.service.js`) |
+| SEQ-15 | setup and configure sequelize-cli | ✅ done | M2 | `db:migrate`, `db:seed`, `db:reset`; checked on an empty database on 2026-11-14 |
+| SEQ-16 | create and run migrations safely | ✅ done | M2, M9 | Each migration is raw SQL in a transaction; up, undo all and up again checked on 2026-11-14, and the catalog migrations undone and redone on 2026-11-15. CI runs it in M9 |
+| SEQ-17 | rollback and troubleshoot failed migrations | 🟡 partial | M2 | `db:migrate:undo` works. Missing: a deliberately failed migration, `SequelizeMeta` inspected, and the recovery. Evidence: `SEQ-17.md` |
+| SEQ-18 | create indexes and foreign keys through migrations | ✅ done | M2, M5 | Foreign keys, unique constraints and partial indexes in the auth migrations, plus the partial unique index on pending holds, the composite cart line key, and the catalog's unique `lower(name)` and list indexes (`20261115*` migrations) |
+| SEQ-19 | modify existing tables and columns using migrations | 🟡 partial | M2 | `add-catalog-columns-to-products` adds a column with a default and three indexes to `products`, and undoes them. A backfill and a column rename are still to do |
+| SEQ-20 | use transactions for multi-step database operations | ✅ done | M5 | Managed transactions in the auth, session and admin services, and around checkout, where `reserveCart()` runs in the caller's transaction |
+| SEQ-21 | configure environment-based database connections | ✅ done | M2 | `development`, `test` (`my_store_test`) and `production`, chosen by `NODE_ENV` |
+| SEQ-22 | understand basic connection pooling concepts | 🟡 partial | M5 | Pool configured through `DB_POOL_MAX`. Missing: the exhaustion experiment. Evidence: `SEQ-22.md` |
+| SEQ-23 | log and inspect generated SQL queries for debugging | ✅ done | M2 | `DB_LOGGING=true` prints each statement with `benchmark` timing |
+| SEQ-24 | debug common ORM, migration, and query performance issues | ⬜ todo | M9 | `EXPLAIN ANALYZE` before and after an index. Evidence: `SEQ-24.md` |
+
+### 13.8 Testing basics
+
+Card 12. Tag each test with its ID (see the conventions below).
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| TEST-1 | 1. Learn the Basics of Unit Testing — Read about what unit testing is and its importance. | ⬜ todo | M3 | A reading item the code can't show; notes go in the theory file. Practised through TEST-3 |
+| TEST-2 | 2. Get Familiar with a Testing Framework — Set up a basic project with Mocha/Chai or Jest. | ✅ done | M3 | Vitest 5 with `be/vitest.config.mjs`. `npm test` and `npm run test:race` from the root |
+| TEST-3.1 | 3. Practice Writing Test Cases — Write test cases for basic JavaScript functions. | ✅ done | M3 | `evaluateLine()` as a decision table (`be/test/unit/evaluate-line.test.js`) |
+| TEST-3.2 | Use assertions in Mocha/Chai or Jest. | ✅ done | M3 | Vitest's `expect`, Chai style, throughout `be/test` |
+| TEST-4.1 | 4. Understand Mocking and Stubbing — Learn about mocking with libraries like Sinon.js. | ⬜ todo | M3 | A reading item (Sinon's ideas carry over to `vi`); practised through TEST-4.2 |
+| TEST-4.2 | Practice replacing real dependencies with mocks or stubs. | ✅ done | M3, M7 | DNS resolver stubbed on `Resolver.prototype` (`test/unit/email-domain.test.js`), a stub email transport and Postgres outages (`ConnectionError`) for the outbox and sweeper (`test/integration/background-jobs.test.js`), `vi.spyOn` on models for `500`/`503` (`security.test.js`). Fake timers: `Date` for refresh-token grace, sliding and absolute expiry (`auth.test.js`), the DNS cache and email backoff; `setInterval` for the sweeper and outbox poller. M7 adds spies on the Redis cache |
+| TEST-5 | 5. Learn to Test Asynchronous Code — Write tests for asynchronous functions (callbacks, promises, async/await). | ✅ done | M3 | async/await and promises throughout, including `Promise.allSettled` races. Callbacks in `be/test/integration/callback-style.test.js`: Supertest's `.end(callback)`, Express `next()`, multer's callback inside `acceptImages`, each wrapped in a Promise (Vitest has no `done`) |
+| TEST-6.1 | 6. Get Started with Basic API Testing — Learn to use Supertest for testing Express.js routes. | ✅ done | M3 | Supertest on `createApp()`, signed in through a test JWT (`be/test/helpers/api.js`) |
+| TEST-6.2 | Create simple tests for RESTful API endpoints. | ✅ done | M3 | Every endpoint: auth stage A and B (`auth.test.js`, `auth-email-flows.test.js`), `/admin/users` (`admin-users.test.js`), cart, checkout, reservations, catalog, `/health`, following AUTH_DFA section 8 |
+| TEST-6.3 | *Libraries:* **Chai-HTTP:** For HTTP assertions with Chai. | ✅ done | M3 | `be/test/integration/chai-http.test.js`: `/health` and `/auth/login` with `to.have.status`, `to.have.header`, `to.have.cookie`, and an agent, with a Supertest comparison table in the header. `chai-http` 5 is ESM-only, so it's loaded with `await import()` and plugged into Vitest's global `chai` |
+| TEST-7.1 | 7. Work with Test Databases Using Sequelize — Understand the basics of integrating Sequelize with a test environment. | ⬜ todo | M3 | Partly reading; shown by TEST-7.3 |
+| TEST-7.2 | Set up a separate test database configuration in Sequelize. | ✅ done | M3 | `be/test/global-setup.mjs` creates `my_store_test` if it's missing and migrates it before every run |
+| TEST-7.3 | Write tests that interact with the database using Sequelize. | ✅ done | M3 | Integration and race tests run on real Postgres. Tables are truncated before each test |
+| TEST-8 | *Libraries:* **Faker.js:** For generating fake data for tests. | ✅ done | M3 | `be/test/factories`: Faker names, emails and product names for users, products, cart lines, holds and one-time tokens. Seeded (`FAKER_SEED`, default 12), so a failure reproduces with the same data |
+| TEST-9 | *Libraries:* **Nock:** For mocking HTTP requests. | ⬜ todo | M8 | SendGrid API success and failure |
+| — | *Libraries:* **Sinon.js:** For creating spies, stubs, and mocks in tests. | ➖ | M3 | Covered by TEST-4.2, with `vi` in place of Sinon |
+| — | *Libraries:* **Supertest:** For testing HTTP endpoints. | ➖ | M3 | Covered by TEST-6.1 and TEST-6.2 |
+| — | *Libraries:* **Sequelize:** For ORM-based database interactions. | ➖ | M3 | Covered by TEST-7.3 |
+
+### 13.9 Code coverage
+
+Card 11. You should be able to:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| COV-1 | generate code coverage reports using tools like nyc or Jest | ✅ done | M3 | `npm run coverage` (`vitest run --coverage`, V8 provider) from the root or `be` |
+| COV-2 | configure coverage collection in a Node.js project | ✅ done | M3 | `coverage` in `be/vitest.config.mjs`, with `include: ["src/**/*.js"]` so untested files count |
+| COV-3 | read and analyze coverage reports | ✅ done | M3 | Baseline 73/60/70/75 (statements, branches, functions, lines) and what it said; 98/91/99/99 after. Evidence: `COV-3.md` |
+| COV-4 | identify untested or weakly tested areas of code | ✅ done | M9 | Remaining gaps ranked by risk, the ones already fixed, and what coverage can't see. Evidence: `COV-4.md` |
+| COV-5 | configure minimum coverage thresholds | ✅ done | M3 | Lines, statements and functions 85, branches 80, in `coverage.thresholds`. The gate passing, and failing with exit code 1 on the unit tests alone. Evidence: `COV-5.md` |
+| COV-6 | exclude unnecessary files from coverage reports | ✅ done | M3 | `include` covers `src` only (no migrations, seeders or tests); `exclude` drops `server.js`, `config/**` and `modules/docs/**` |
+| COV-7 | use HTML and LCOV coverage reports | ✅ done | M3, M9 | `be/coverage/index.html` and `be/coverage/lcov.info` on every run (gitignored). CI uploading LCOV comes with M9's pipeline |
+| COV-8 | improve coverage without writing meaningless tests | ✅ done | M5, M9 | Removing `FOR UPDATE` leaves a happy-path test passing at identical coverage, while the race suite fails. Evidence: `COV-8.md` |
+| COV-9 | understand how mocking can affect coverage results | ✅ done | M9 | The sweeper with and without outage stubs (62% → 100% lines), and the email module with a stub transport against real flows. Evidence: `COV-9.md` |
+| COV-10 | debug situations where coverage is incorrectly reported | ✅ done | M9 | Without `include` the unit tests report 88% instead of 12%; migrations run in a child process report 0%. Evidence: `COV-10.md` |
+
+### 13.10 Shopping Cart with Stock Awareness
+
+The core feature. *Design the backend for a shopping cart on an e-commerce site. Customers add products to their cart, change quantities, and proceed to checkout. Stock levels change constantly — other customers are buying, staff are restocking, items get discontinued. The cart must behave honestly about what the customer can actually buy.*
+
+**13.10.1 What it must support**
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CART-1 | Customer adds a product to their cart with a chosen quantity. | ✅ done | M5 | `POST /cart/items`, refused above availability. Tests in `be/test/integration/cart.test.js` |
+| CART-2 | Customer changes the quantity of a cart item, or removes it. | ✅ done | M5 | `PATCH` and `DELETE /cart/items/:productId`, always the caller's own cart. Increases checked, decreases always allowed |
+| CART-3 | Customer views their cart with current prices and current availability. | ✅ done | M5 | `GET /cart` with line state, availability and the price notice, worked out on every read |
+| CART-4 | Customer initiates checkout — the cart turns into something that holds stock for payment. | ✅ done | M5 | `POST /cart/checkout` creates a 15-minute reservation. "Buy" confirms it, with no payment provider |
+
+**13.10.2 What must always be true**
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CART-5 | The cart never lets the customer reach checkout with a quantity the store cannot fulfill. | ✅ done | M5 | `canCheckout`, and the locked check refuses anyway with `409 CHECKOUT_BLOCKED` |
+| CART-6 | Two customers cannot both successfully buy the last unit of a product. | ✅ done | M5 | Products locked in id order (`FOR UPDATE`), then incremented, with the `CHECK` behind it. Proven by CART-11.1 |
+| CART-7 | The price the customer sees in their cart at checkout is the price they will pay. | ✅ done | M5 | `expectedPriceCents` compared on the locked row, line price locked in the reservation. A price saved just before the click gets `PRICE_CHANGED` |
+| CART-8 | A cart never silently drops or modifies an item without telling the customer. | ✅ done | M5 | Line state is derived on read; only the customer's requests and a purchase change lines |
+
+**13.10.3 Specific situations your design must explicitly address**
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CART-9.1 | A customer added 3 units of a product yesterday. Today only 1 unit remains in stock. What does their cart look like when they open it this morning? | ✅ done | M5 | Line stays at 3, `INSUFFICIENT_STOCK`, checkout blocked. End-to-end test in `be/test/integration/checkout.test.js` |
+| CART-9.2 | Two customers each have the last unit of a product in their cart. One clicks checkout first. What happens to the second customer, and when do they find out? | ✅ done | M5 | One reservation; the other gets `409` with `HELD_BY_OTHERS`, and the unit returns when the hold ends. Race suite and end-to-end test |
+| CART-9.3 | A product's price changed from $50 to $60 while it was sitting in a customer's cart. What price do they see, and what price do they pay? | ✅ done | M5 | Sees $60 with $50 noted, buys at $60; a stale price gets `409 CHECKOUT_BLOCKED` with `PRICE_CHANGED`. End-to-end test, and checked in the browser |
+| CART-9.4 | A product is discontinued by staff. It exists in 8 active carts. What happens to those carts and to the customers who own them? | 🟡 partial | M5 | Cart side done and tested: lines blocked, pending holds still bought, one `cart-changed` email per owner queued by `notifyDiscontinued` in the caller's transaction. Missing: the staff status change that calls it (the items editing DFA) |
+| CART-9.5 | A customer leaves their cart open for 6 weeks. What state is it in when they come back? | ✅ done | M5 | Intact and recalculated; carts never expire. End-to-end test |
+
+**13.10.4 Deliverables**
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CART-10 | DFA document following the COAX template (coaxsoft.github.io/coax_dfa). Skip sections that genuinely don't apply, but explain in the document why — don't just omit. | 🟡 partial | M4 | Drafted in `.docs/CART_DFA.md` with all eight sections, plus `cart-c4-context.puml` and `cart-c4-container.puml`. Missing: the rendered C4 images and a backend colleague's review before M5 |
+| CART-11 | Proof-of-concept code — a small runnable implementation of the checkout reservation step: the moment when a cart stops being a wishlist and starts holding actual stock. | ✅ done | M5 | `be/src/modules/reservations/`, run with `npm run test:race` (15 tests) |
+| CART-11.1 | The PoC must demonstrate two customers attempting to reserve the same last unit at the same time — one succeeds, the other gets a clear, specific response. | ✅ done | M5 | Pool of 60, asserted by the suite. Passed 10 runs in a row on 2026-11-15 |
+| CART-11.2 | Include the data layer, the reservation logic, and tests that prove the two-customer race produces the right outcome on both sides. | ✅ done | M5 | Migrations, `reservations.service.js`, the eight tests in section 6, the negative control, and the "Buy" and sweep races (`be/test/race`) |
+
+**13.10.5 What you must defend in review**
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CART-12.1 | Your handling of situation 2 against the objection "just subtract stock when they add to cart." | ⬜ todo | M9 | A rehearsal the code can't show. Evidence: `CART-12.md` |
+| CART-12.2 | Your handling of situation 3 against the objection "always charge whatever the current price is." | ⬜ todo | M9 | Evidence: `CART-12.md` |
+| CART-12.3 | Your handling of situation 1 against the objection "let them try and fail at checkout." | ⬜ todo | M9 | Evidence: `CART-12.md` |
+
+### 13.11 Redis for caching
+
+Card 8. The card is tagged Develop but lists only questions, so each question is answered by building something here; the written answers go in the theory file.
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| REDIS-1 | What is Redis, and how is it typically used for caching purposes? | ⬜ todo | M6 | Cache-aside on product list and detail. The Redis container runs, but nothing uses it yet |
+| REDIS-2 | Can you explain how Redis operates as an in-memory data store, and why this makes it a good choice for caching? | ⬜ todo | M6 | Latency, Postgres versus Redis. Evidence: `REDIS-2.md` |
+| REDIS-3 | How does using Redis for caching improve the performance of an application? | ⬜ todo | M6 | Load test before and after (autocannon). Evidence: `REDIS-3.md` |
+| REDIS-4 | How do you handle cache eviction in Redis? What strategies does Redis provide for this? | ⬜ todo | M6 | `allkeys-lru`, small `maxmemory`, `evicted_keys` rising. Evidence: `REDIS-4.md` |
+| REDIS-5 | Can you explain what cache hit and cache miss are, and how these concepts apply when using Redis for caching? | ⬜ todo | M6 | Hit and miss counters on the dashboard |
+| REDIS-6 | How can you ensure data consistency between your primary database and the Redis cache? | ⬜ todo | M6 | Invalidate after commit, TTL as backstop, stale-read test |
+| REDIS-7 | How do you handle situations where the Redis cache becomes full or runs out of memory? | ⬜ todo | M6 | Fill it and show the app still works. Evidence: `REDIS-7.md` |
+| REDIS-8 | Can you discuss some of the potential drawbacks or challenges of using Redis for caching? | ⬜ todo | M6 | Redis down falls back to Postgres (tested); stampede noted |
+| REDIS-9 | How would you monitor the performance of a Redis cache and identify when it's necessary to scale or modify your caching strategy? | ⬜ todo | M6 | `INFO`, hit ratio and memory on the dashboard. Evidence: `REDIS-9.png` |
+
+### 13.12 Cron Jobs
+
+Card 1. You should be able to:
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| CRON-1 | create and configure cron jobs in a Node.js application | ⬜ todo | M7 | `worker.js` and a job registry, separate from `server.js` |
+| CRON-2 | schedule recurring tasks using packages like cron or node-cron | ⬜ todo | M7 | The three jobs in section 8.1: `release-expired-reservations`, `flush-email-outbox`, `auth-cleanup` |
+| CRON-3 | configure execution frequency using cron expressions | ⬜ todo | M7 | Expressions in env-overridable config |
+| CRON-4 | start, stop, and test cron jobs locally | ⬜ todo | M7 | `CRON_ENABLED`, SIGTERM drain, `npm run job -- <name>` |
+| CRON-5 | log and debug cron job execution | ⬜ todo | M7 | `job_runs` with duration, count and error |
+| CRON-6 | prevent simple duplicate or overlapping executions | 🟡 partial | M7 | The email outbox poller and the reservations sweeper use a running flag and `FOR UPDATE SKIP LOCKED`; two sweeps at once release each hold once (`be/test/race`). Missing: the cron jobs and the Redis lock |
+| CRON-7 | troubleshoot common scheduling and timezone issues | ⬜ todo | M7 | `TIMESTAMPTZ`, explicit timezone, a DST-day test |
+
+### 13.13 Sendgrid/Mailjet (email provider) integration
+
+Card 2.
+
+| ID | Card item | Status | Stage | Notes |
+|---|---|---|---|---|
+| MAIL-1 | Sign up for Sendgrid/Mailjet and Generate an API key for email sending. | ⬜ todo | M8 | Mail-send-only key, kept in `.env`. Evidence: `MAIL-1.png`, key hidden |
+| MAIL-2 | Integrate Sendgrid/Mailjet API with your app using its SDK. | 🟡 partial | M8 | The `EmailTransport` interface, outbox and `log` transport exist (`modules/email/`, AUTH_DFA 4.6). Missing: the SDK transport |
+| MAIL-3 | Send a test email to your own address. | ⬜ todo | M8 | `npm run email:test`. Evidence: `MAIL-3.png` |
+| MAIL-4 | Design and use a transactional email template for user welcome emails. | 🟡 partial | M8 | A `welcome` template is queued on registration (`email.templates.js`, `auth.service.js`) and printed by the `log` transport. Missing: sending it through the provider. Evidence: `MAIL-4.png` |
+| MAIL-5 | Set up your app to use Sendgrid/Mailjet SMTP relay. | ⬜ todo | M8 | Nodemailer transport, `EMAIL_TRANSPORT=smtp`. Evidence: `MAIL-5.png` |
+| MAIL-6 | Create and use a dynamic email template with placeholders. | 🟡 partial | M8 | `cart-changed` with `{ name, items, cartUrl }`, queued per cart owner by `notifyDiscontinued` and rendered by the log transport. Missing: the SendGrid dynamic template with placeholders (M8). Evidence: `MAIL-6.png` |
+| MAIL-7 | Set up Sendgrid/Mailjet webhooks for email event notifications. | ⬜ todo | M8 | Signature check, dedupe on `sg_event_id`, a tunnel for local work |
+| MAIL-8 | Set up two-factor authentication for your SendGrid account. | ⬜ todo | M8 | An account setting the code can't show. Evidence: `MAIL-8.png` |
+| MAIL-9 | Authenticate your domain for better email deliverability. | ⬜ todo | M8 | DNS records for your domain. Evidence: `MAIL-9.png` |
+
+### 13.14 Front end (not a PDP card)
+
+No card defines these, so the items come from section 10.
+
+| ID | Item | Status | Stage | Notes |
+|---|---|---|---|---|
+| FE-1 | Monorepo and app scaffold | ✅ done | M0 | Root workspaces `fe` and `be`; shadcn and Tailwind initialized in `fe/` |
+| FE-2 | Typed API client | 🟡 partial | F1 | Axios client with hand-written types (`fe/src/api/`). `be/openapi.json` now exists. Missing: `npm run api:types -w fe` (openapi-typescript) and applying the generated types to each call |
+| FE-3 | Register, login, session | ✅ done | F1 | `httpOnly` cookie, silent refresh, per-field server errors (`applyServerErrors`), route guards. Account and admin users pages are built too |
+| FE-4 | Catalog: filter, sort, pagination in the URL | ✅ done | F1 | `pages/catalog`: status and created-date filters, sort and pagination in the URL (`components/product-filters`), add to cart on each card (ITEMS_DFA) |
+| FE-5 | Product page: live availability, add to cart | ✅ done | F1 | `/products/:id` (`pages/product`): picture gallery, live price and stock from `GET /products/:id/availability` (`staleTime: 0`), quantity and add to cart, description; cards link to it and "Back to products" keeps the list's filters. `GET /products/:id` and `/availability` in `catalog.routes.js`, tested in `catalog.test.js` (ITEMS_DFA, CART_DFA) |
+| FE-6.1 | `AVAILABLE` line renders with stepper capped at available stock | 🟡 partial | F2 | Built in `components/cart/cart-line` with `QuantityStepper`; checked in the browser with the seeded carts. Missing: component tests (no fe test runner yet) |
+| FE-6.2 | `INSUFFICIENT_STOCK` renders its message, reduce action, and blocks checkout | 🟡 partial | F2 | Built and checked in the browser. Missing: component tests |
+| FE-6.3 | `HELD_BY_OTHERS` renders its message and blocks checkout | 🟡 partial | F2 | Built. Missing: component tests |
+| FE-6.4 | `OUT_OF_STOCK` renders its message and blocks checkout | 🟡 partial | F2 | Built and checked in the browser. Missing: component tests |
+| FE-6.5 | `DISCONTINUED` renders greyed, offers remove only, and blocks checkout | 🟡 partial | F2 | Built and checked in the browser. Missing: component tests |
+| FE-6.6 | A line with `previousPriceCents` shows old and new price, with "Got it" | 🟡 partial | F2 | Built and checked in the browser. Missing: component tests |
+| FE-7 | Checkout blockers and `409` handling: reasons shown per line | 🟡 partial | F2 | `components/cart/cart-summary` handles `CHECKOUT_BLOCKED`, `CART_CHANGED` and `CHECKOUT_IN_PROGRESS`; a price changed before the click was checked in the browser. Missing: component tests |
+| FE-8 | Hold countdown, "Buy", expiry | ✅ done | F2 | `components/checkout/checkout-card` and the cart's in-progress banner, counting down from `expiresAt` and `serverNow`. Checkout, "Buy" and the order page checked in the browser |
+| FE-9 | Staff product management: price, stock, discontinue, image upload | 🟡 partial | F3 | Items page `/staff/products`: table with the same filters, and a create modal with picture upload (ITEMS_DFA). Editing price and stock, and discontinuing, come with the next DFA |
+| FE-10 | Two-customer race in the browser (Playwright, two contexts) | ⬜ todo | F3 | |
+| FE-11 | Production container: multi-stage build, nginx with SPA fallback | ⬜ todo | F3 | |
+
+### 13.15 Theory, answered in a separate file
+
+Not built, so not tracked by status here. Listed so nothing is lost.
+
+| Card | Part | Items |
+|---|---|---|
+| Cron Jobs (1) | "You should know" | 4 |
+| Code coverage (11) | "You should know" | 7 |
+| Authentication & Authorization (5) | Questions | 15. The project's auth (`AUTH_DFA.md`) gives each answer a concrete example |
+| Database migrations (6) | Questions | 12 |
+| SQL / SQL queries (7) | Questions | 10 |
+| Redis for caching (8) | Questions | 9, answered in writing as well as built above |
+
+Reading items inside practical cards (TEST-1, TEST-4.1, TEST-7.1 and the "understand" half of EXP-2) also get a written note there.
+
+### 13.16 Conventions that make checks reliable
 
 **Put the requirement ID in the test title.** A check can then find the exact test for a row, and one test can carry several IDs:
 
@@ -665,30 +981,30 @@ it('[CART-11.1] gives the last unit to exactly one of two customers', async () =
 
 | Suite | Run one requirement |
 |---|---|
-| Mocha (`be`) | `npm test -w be -- --grep "\[CART-11.1\]"` |
+| Vitest (`be`) | `npm test -w be -- -t "CART-11.1"` |
 | Vitest (`fe`) | `npm test -w fe -- -t "FE-6.1"` |
 | Playwright (`fe`) | `npx playwright test --grep "FE-10"` from `fe/` |
 
 **Name evidence after the requirement:** `.docs/evidence/MAIL-8.png` or `.docs/evidence/SEQ-17.md`. Never include an API key or other secret in a screenshot or note.
 
-### How to run a progress check
+### 13.17 How to run a progress check
 
 Whoever runs the check, person or Claude, follows these steps in order:
 
-1. Start the stack with `docker compose up -d`. If it can't start, report that, and mark `test` rows as **not verified** without changing their status.
-2. Run `npm test`, `npm run coverage`, `npm test -w fe`, `npx tsc --noEmit` in `fe/`, and `npx playwright test` in `fe/`.
-3. Run `npm run test:race` 10 times. A race test that passes only some of the time counts as `failing`.
-4. Update each row by type:
+1. Start the stack with `docker compose up -d`. If it can't start, report that, and leave statuses that depend on running code unchanged, marked **not verified**.
+2. Run whatever exists of `npm run lint`, `npm run build`, `npm test`, `npm run coverage` (it must exit 0: that's the gate), `npm test -w fe` and `npx playwright test` in `fe/`. Run `npm run test:race` 10 times; a race test that passes only some of the time counts as `failing`. **Run the suites one after another, never at the same time:** `npm test` and `npm run test:race` share `my_store_test` and truncate its tables before each test, so overlapping runs fail each other with errors that look like real bugs (foreign key violations, `401` instead of `409`).
+3. Read each row's card item against the code and set its status:
 
-| Type | `done` only if | Otherwise |
+| Row kind | `done` only if | Otherwise |
 |---|---|---|
-| `test` | A test tagged with the ID exists and passes, or the row's command succeeds | Tagged test fails: `failing`. Only some parts pass: `partial`. No tagged test: `todo` |
-| `code` | The named code exists and does what the row says | Stub or incomplete: `partial`. Missing: `todo` |
-| `manual` | The evidence file exists and shows what the row asks for | Never inferred from the code. No file: `todo` |
+| Built in the code | The code the note names exists and does what the card item says | Started or incomplete: `partial`. Missing: `todo` |
+| Has a tagged test | As above, and the tagged test passes | Tagged test fails: `failing` |
+| Names an evidence file | The file exists in `.docs/evidence/` and shows what the item asks | Never inferred from the code. No file: `todo` |
+| Can't be checked from the code (reading items, work outside the repo) | Leave the status as it is | Keep or add a note saying why |
 
-5. Watch for a false pass: **`--grep` matching zero tests still exits successfully**, so a row with no matching test is `todo`.
-6. Any row that was `done` and no longer passes moves to `failing` and is reported as a regression.
-7. Update the Status column, add a line to the check log, and report in this order:
+4. Watch for a false pass: **a Vitest `-t` (or Playwright `--grep`) filter that matches no test still exits 0**, reporting every test as skipped, so check that the tagged test actually ran (`Tests  1 passed`, not `32 skipped`).
+5. Any row that was `done` and no longer works moves to `failing` and is reported as a regression.
+6. Update the Status column and the summary counts, add a line to the check log, and report in this order:
    - **Regressions:** rows that were `done` and now fail
    - **Failing:** ID, and the reason
    - **Partial:** ID, and what's missing
@@ -696,245 +1012,17 @@ Whoever runs the check, person or Claude, follows these steps in order:
    - **Later milestones:** count of open rows per milestone
    - **Not verified:** anything that couldn't be checked, and why
 
-### Check log
+### 13.18 Check log
 
-| Date | Commit | Done | Partial | Failing | Todo | Notes |
-|---|---|---|---|---|---|---|
-| 2026-11-10 | e714ab7 | 2 | 1 | 0 | 151 | M0 code check. No test runner yet, so every `test` row stays `todo`, and no `.docs/evidence/` exists. SET-2 is `partial` because `.env.example` was never committed. Compose stack healthy, `/health` responds, and Vite shows it cross-origin |
-
-### Setup express.js project
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| SET-1 | done | code | M0 | `be/src/app/create-app.js` exports the app, and only `server.js` calls `listen` |
-| SET-2 | done | code | M0 | `be/package.json` has dev and start scripts, and `.env.example` exists |
-| SET-3 | done | code | M2 | One router per module, mounted under `/api/v1` |
-| SET-4 | todo | test | M2 | Tagged tests cover params, query, body and status codes |
-| SET-5 | done | code | M2 | Routes call controllers, and controllers call services |
-| SET-6 | done | code | M2 | helmet, request logger and request id are registered in `app/create-app.js` |
-| SET-7 | todo | test | M2 | Malformed JSON and invalid bodies return `400` |
-| SET-8 | todo | test | M3 | `npm test` passes and `npm run dev` serves `/health` |
-| SET-9 | todo | manual | M2 | Evidence shows a reproduced routing or middleware bug and its fix |
-| SET-10 | todo | test | M2 | `/api/docs` responds and the exported spec lists every route |
-
-### Express.js basics
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| EXP-1 | todo | test | M2 | `requireAuth`, `requireRole` and `requestId` are tested |
-| EXP-2 | todo | test | M8 | Webhook signature check passes, which requires the raw body route to precede `express.json()` |
-| EXP-3 | todo | test | M2 | Validation chains return `400` with per-field errors |
-| EXP-4 | todo | test | M2 | Sync and async route errors reach the single error handler |
-| EXP-5 | todo | test | M2 | Every error response uses the shared JSON shape |
-| EXP-6 | todo | test | F1 | Allowed origin passes, blocked origin fails, and `fe` works from its own origin |
-| EXP-7 | todo | test | M2 | Valid image uploads, and wrong type or oversized file is rejected |
-| EXP-8 | todo | test | M2 | An uploaded image is served, with the correct Cross-Origin-Resource-Policy header |
-| EXP-9 | todo | test | M7 | The EJS staff dashboard renders for staff and is refused for customers |
-| EXP-10 | todo | manual | M2 | Evidence shows a debugged middleware or request issue |
-
-### PostgreSQL basics
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| PG-1 | todo | test | M1 | `db/sql/01_schema.sql` runs cleanly on an empty database |
-| PG-2 | todo | test | M1 | `02_seed.sql` and `03_queries.sql` run cleanly after the schema |
-| PG-3 | todo | code | M1 | Scripts contain joins across carts, products and users |
-| PG-4 | todo | code | M1 | Scripts define foreign keys and exercise `RESTRICT` and `CASCADE` |
-| PG-5 | todo | code | M1 | Scripts contain aggregate queries with `GROUP BY` |
-| PG-6 | todo | code | M1 | Scripts contain updates and deletions, each preceded by a matching `SELECT` |
-| PG-7 | todo | manual | M1 | Evidence records the two-session blocking experiment and a rollback |
-
-### Sequelize ORM
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| SEQ-1 | done | code | M2 | `src/config` and `.sequelizerc` exist and are used |
-| SEQ-2 | todo | test | M2 | `/health` reports the database connection |
-| SEQ-3 | done | code | M2 | One file per model, with central association setup |
-| SEQ-4 | todo | code | M2 | Every table in section 4 that exists by M2 has a model |
-| SEQ-5 | todo | test | M2 | Catalog create, read, update and delete are tested |
-| SEQ-6 | todo | test | M2 | Filtering, pagination and sorting are tested together |
-| SEQ-7 | todo | code | M2 | `hasMany`, `belongsTo` and `belongsToMany` are defined and used |
-| SEQ-8 | todo | test | M5 | The cart loads items, products and images with eager loading |
-| SEQ-9 | todo | test | M5 | A query-count assertion on the cart view fails if N+1 returns |
-| SEQ-10 | todo | test | M7 | `active`, `inStock` and `expiredHolds` scopes return the right rows |
-| SEQ-11 | todo | test | M5 | Validators work, and a test shows `bulkCreate` or raw SQL bypassing them while `CHECK` holds |
-| SEQ-12 | todo | test | M2 | Email setter, `availableQuantity` virtual and price getter are tested |
-| SEQ-13 | todo | test | M8 | Password is hashed on save, and user creation queues a welcome email |
-| SEQ-14 | todo | code | M5 | The reservation `UPDATE` uses `sequelize.query` with bound parameters |
-| SEQ-15 | todo | test | M2 | `db:migrate` and `db:seed:all` succeed on an empty database |
-| SEQ-16 | todo | test | M9 | Migrations run up, fully undo, and run up again |
-| SEQ-17 | todo | manual | M2 | Evidence shows a failed migration, `SequelizeMeta` inspected, and recovery |
-| SEQ-18 | todo | code | M5 | Migrations create the partial unique index, the composite index and foreign keys |
-| SEQ-19 | todo | code | M2 | Migrations add a column with a backfill and rename a column |
-| SEQ-20 | todo | test | M5 | A failed line rolls back all lines in `reserveCart()` |
-| SEQ-21 | partial | code | M2 | `config/database.js` has dev, test and production, and tests use a separate database |
-| SEQ-22 | todo | manual | M5 | Evidence shows pool settings and exhaustion behaviour |
-| SEQ-23 | done | code | M2 | SQL logging with `benchmark: true` is switched by an env flag |
-| SEQ-24 | todo | manual | M9 | Evidence shows `EXPLAIN ANALYZE` before and after an index |
-
-### Testing basics
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| TEST-1 | todo | test | M5 | The `evaluateCartLine()` decision table passes |
-| TEST-2 | todo | test | M3 | `npm test` runs through Mocha with `.mocharc` |
-| TEST-3 | todo | test | M3 | Price, validation and cart state helpers have assertions |
-| TEST-4 | todo | test | M7 | Sinon stubs, spies and fake timers are each used in a tagged test |
-| TEST-5 | todo | test | M3 | Promise, async/await and callback-style tests exist |
-| TEST-6 | todo | test | M3 | Supertest covers all endpoints, and Chai-HTTP covers one |
-| TEST-7 | todo | test | M3 | Tests run against `my_store_test`, migrated per run and cleaned per test |
-| TEST-8 | todo | code | M3 | Factories in `test/factories` use Faker |
-| TEST-9 | todo | test | M8 | Nock covers SendGrid success and failure |
-
-### Code coverage
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| COV-1 | todo | test | M3 | `npm run coverage` produces a report |
-| COV-2 | todo | code | M3 | `.nycrc.json` exists and sets `all: true` |
-| COV-3 | todo | manual | M3 | Evidence contains written analysis of the first baseline |
-| COV-4 | todo | manual | M9 | Evidence lists uncovered branches, prioritized by risk |
-| COV-5 | todo | test | M3 | Thresholds are set, `check-coverage` is on, and `npm run coverage` exits 0 |
-| COV-6 | todo | code | M3 | Migrations, seeders, config and tests are excluded |
-| COV-7 | todo | test | M9 | HTML and LCOV reports are generated, and CI uploads LCOV |
-| COV-8 | todo | test | M9 | The naive version reaches high coverage while `CART-11.9` shows it overselling |
-| COV-9 | todo | manual | M9 | Evidence compares one module measured with stubs and with a real database |
-| COV-10 | todo | manual | M9 | Evidence reproduces missing files or child-process gaps, and the fix |
-
-### Redis for caching
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| REDIS-1 | todo | test | M6 | A second catalog read is served from cache |
-| REDIS-2 | todo | manual | M6 | Evidence records latency for Postgres versus Redis |
-| REDIS-3 | todo | manual | M6 | Evidence records a before and after load test |
-| REDIS-4 | todo | manual | M6 | Evidence shows `allkeys-lru`, a small `maxmemory`, and `evicted_keys` rising |
-| REDIS-5 | todo | test | M6 | Hit and miss counters increase correctly |
-| REDIS-6 | todo | test | M6 | Updating a product invalidates its cache after commit |
-| REDIS-7 | todo | manual | M6 | Evidence shows a full cache with the app still working |
-| REDIS-8 | todo | test | M6 | With Redis unavailable, catalog reads fall back to Postgres |
-| REDIS-9 | todo | manual | M6 | Evidence shows hit ratio and memory on the dashboard |
-
-### Cron Jobs
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CRON-1 | todo | code | M7 | `worker.js` and the job registry exist, separate from `server.js` startup |
-| CRON-2.1 | todo | test | M7 | `release-expired-reservations` returns stock from expired holds |
-| CRON-2.2 | todo | test | M7 | `flush-email-outbox` sends queued email once |
-| CRON-2.3 | todo | test | M7 | `notify-discontinued-carts` emails each owner once across repeat runs |
-| CRON-2.4 | todo | test | M7 | `cart-retention` warns at the right time and then archives |
-| CRON-3 | todo | code | M7 | Cron expressions come from env-overridable config |
-| CRON-4 | todo | test | M7 | `CRON_ENABLED` is respected, SIGTERM drains, and `npm run job -- <name>` runs one job |
-| CRON-5 | todo | test | M7 | `job_runs` records duration and count, and records the error on failure |
-| CRON-6 | todo | test | M7 | Two concurrent workers never process the same hold twice |
-| CRON-7 | todo | test | M7 | Explicit timezone is used, and a DST-day schedule behaves correctly |
-
-### SendGrid
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| MAIL-1 | todo | manual | M8 | Evidence shows a mail-send-only key, with its value hidden, and no key in git |
-| MAIL-2 | partial | test | M8 | The SDK transport implements `EmailTransport`, tested with Nock. The interface, outbox and `log` transport exist (`modules/email/`, AUTH_DFA 4.6) |
-| MAIL-3 | todo | manual | M8 | Evidence shows the test email received |
-| MAIL-4 | todo | manual | M8 | Evidence shows the welcome template received after registering |
-| MAIL-5 | todo | manual | M8 | Evidence shows an email received with `EMAIL_TRANSPORT=smtp` |
-| MAIL-6 | todo | manual | M8 | Evidence shows `cart-changed` received with placeholders filled |
-| MAIL-7 | todo | test | M8 | Invalid signatures are rejected and duplicate `sg_event_id` values are stored once |
-| MAIL-8 | todo | manual | M8 | Evidence shows 2FA enabled |
-| MAIL-9 | todo | manual | M8 | Evidence shows the domain verified |
-
-### Docker
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| DOCK-1 | todo | manual | M0 | Evidence shows `docker version` output |
-| DOCK-2 | todo | manual | M0 | Evidence shows the "Hello from Docker!" message |
-| DOCK-3 | todo | manual | M0 | Evidence names the cloned third-party project |
-| DOCK-4 | todo | manual | M0 | Evidence shows its containers running |
-| DOCK-5 | todo | manual | M0 | Evidence shows the service open and working |
-| DOCK-6 | todo | test | M9 | From a clean clone, `docker compose up` brings every service to healthy |
-
-### Shopping Cart: API and invariants
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CART-1 | todo | test | M5 | Adding a product with a quantity works, and invalid quantities are rejected |
-| CART-2 | todo | test | M5 | Changing quantity and removing a line work, for the owner only |
-| CART-3 | todo | test | M5 | `GET /cart` returns current price, availability and line state |
-| CART-4 | todo | test | M5 | Checkout creates a reservation that holds stock |
-| CART-5 | todo | test | M5 | `canCheckout` is false with any blocker, and the server refuses anyway |
-| CART-6 | todo | test | M5 | Proven by `CART-11.1` to `CART-11.3` |
-| CART-7 | todo | test | M5 | A reservation stores the price shown, and later price changes don't affect it |
-| CART-8 | todo | test | M5 | No job or read changes a cart line's quantity or removes it |
-
-### Shopping Cart: the five situations
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CART-9.1 | todo | test | M5 | 3 in cart, 1 left: line stays at 3, `INSUFFICIENT_STOCK`, checkout blocked |
-| CART-9.2 | todo | test | M5 | Two customers, last unit: one reservation, and a specific `409` for the other |
-| CART-9.3 | todo | test | M5 | $50 to $60: customer sees $60 with the old price, and a stale price gets `409 PRICE_CHANGED` |
-| CART-9.4 | todo | test | M7 | Discontinued product: lines blocked, existing holds honoured, one email per owner |
-| CART-9.5 | todo | test | M7 | 6-week cart intact and recalculated, with warning and archive only after the 90-day limit |
-
-### Shopping Cart: DFA document
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CART-10.1 | todo | code | M4 | Feature Description covers business reason, goal, risks and the five situations |
-| CART-10.2 | todo | code | M4 | Non-Functional Requirements are listed, with omissions explained |
-| CART-10.3 | todo | code | M4 | Mermaid diagrams cover reserve, race, price change and expiry |
-| CART-10.4 | todo | code | M4 | Actions name the modules and functions for `be` and `fe` |
-| CART-10.5 | todo | code | M4 | C4 Context and Container `.puml` files are in `.docs/` |
-| CART-10.6 | todo | code | M4 | Database Structure covers tables, columns, indexes and constraints |
-| CART-10.7 | todo | code | M4 | API Documentation includes every `409` shape |
-| CART-10.8 | todo | code | M4 | Test Coverage Requirements state the 100% endpoint rule and nyc thresholds |
-| CART-10.9 | todo | manual | M4 | Evidence shows a backend colleague reviewed the DFA |
-
-### Shopping Cart: proof-of-concept tests
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CART-11.1 | todo | test | M5 | Concurrent, one unit: exactly one succeeds, with pool size at least the concurrency level |
-| CART-11.2 | todo | test | M5 | After the race: `reserved = 1`, one reservation, `on_hand` unchanged |
-| CART-11.3 | todo | test | M5 | 50 customers, 10 units: exactly 10 succeed |
-| CART-11.4 | todo | test | M5 | One failing line means nothing is held for any line |
-| CART-11.5 | todo | test | M5 | Opposite lock orders produce no deadlock |
-| CART-11.6 | todo | test | M5 | Price changed before reserve: `409 PRICE_CHANGED`, no hold |
-| CART-11.7 | todo | test | M5 | An expired hold can't be confirmed, and its stock returns |
-| CART-11.8 | todo | test | M5 | Double-clicked checkout creates one hold |
-| CART-11.9 | todo | test | M5 | Negative control: the naive read-then-write version can oversell |
-
-### Shopping Cart: review defense
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| CART-12.1 | todo | manual | M9 | Evidence records a rehearsed answer to "subtract stock on add to cart" |
-| CART-12.2 | todo | manual | M9 | Evidence records a rehearsed answer to "always charge the current price" |
-| CART-12.3 | todo | manual | M9 | Evidence records a rehearsed answer to "let them fail at checkout" |
-
-### Front end
-
-| ID | Status | Type | Stage | Verify |
-|---|---|---|---|---|
-| FE-1 | done | code | M0 | Root workspaces include `fe` and `be`, with shadcn and Tailwind initialized in `fe/` |
-| FE-2 | todo | test | F1 | `npm run api:types -w fe` produces no diff and `tsc --noEmit` passes |
-| FE-3 | todo | manual | F1 | Evidence shows register and login, per-field server errors, and an `httpOnly` cookie |
-| FE-4 | todo | manual | F1 | Evidence shows filter, sort and pagination reflected in the URL |
-| FE-5 | todo | manual | F1 | Evidence shows live availability and add to cart |
-| FE-6.1 | todo | test | F2 | `AVAILABLE` line renders with stepper capped at available stock |
-| FE-6.2 | todo | test | F2 | `INSUFFICIENT_STOCK` renders its message, reduce action, and blocks checkout |
-| FE-6.3 | todo | test | F2 | `HELD_BY_OTHERS` renders its message and blocks checkout |
-| FE-6.4 | todo | test | F2 | `OUT_OF_STOCK` renders its message and blocks checkout |
-| FE-6.5 | todo | test | F2 | `DISCONTINUED` renders greyed, offers remove only, and blocks checkout |
-| FE-6.6 | todo | test | F2 | A line with `previousPriceCents` shows old and new price, with "Got it" |
-| FE-7 | todo | test | F2 | Each `409` keeps the customer on the cart and shows reasons per line |
-| FE-8 | todo | manual | F2 | Evidence shows the server-based countdown, mock payment, and expiry return |
-| FE-9 | todo | manual | F3 | Evidence shows price, stock, discontinue and image upload working |
-| FE-10 | todo | test | F3 | Playwright: two contexts, one reaches checkout and one sees the specific message |
-| FE-11 | todo | test | F3 | The compose `fe` service serves the build, and a deep route returns `index.html` |
+| Date | Commit | ✅ Done | 🟡 Partial | ⬜ Todo | Notes |
+|---|---|---|---|---|---|
+| 2026-11-10 | e714ab7 | 2 | 1 | 151 | M0 code check, old tracker format (status needed a tagged test) |
+| 2026-11-14 | 0387bc8 | 11 | 4 | 139 | Old tracker format. Auth stage A and the email outbox built; no test runner, so built items without tests stayed `todo` |
+| 2026-11-14 | 0387bc8 | 29 | 17 | 97 | Tracker rebuilt around the original card wording, with status set by what the code implements rather than by tagged tests, so the counts aren't comparable with earlier rows. Lint shows only the two expected shadcn warnings, `npm run build` passes, and migrate, seed, undo all and migrate again succeed on an empty database. No `.docs/evidence/` yet. `/health` not probed (API not running) |
+| 2026-11-14 | 0387bc8 + uncommitted | 31 | 16 | 96 | Swagger set up: SET-10 `done`. SEQ-5 corrected to `done` (account deletion destroys session rows). `/api/docs` renders with no console or CSP errors; `GET` works from Try it out, and unsafe methods answer `403 ORIGIN_NOT_ALLOWED` until the docs origin is in `CORS_ORIGINS` |
+| 2026-11-15 | 0387bc8 + uncommitted | 60 | 30 | 53 | Cart (M5, F2) and items (ITEMS_DFA) built since the last line. Summary recounted from the rows, which had moved ahead of it. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm test` 112 passing, `npm run test:race` passed 10 runs in a row (15 tests each). Status changes in this check: SET-8 `done` (`npm test` exists), TEST-4.2 `partial` (hand-written stubs). No coverage, `fe` tests or Playwright yet, and no `.docs/evidence/` |
+| 2026-11-20 | 0387bc8 + uncommitted | 61 | 30 | 52 | Since the last line: product page, created-date range filter, `sortingParameter`/`sortingValue` sorting. FE-5 `done`. Summary corrected (the Front end row was one behind its rows). No row regressed. Lint shows only the two expected shadcn warnings, `npm run build` passes (one chunk-size warning, 962 kB), `npm test` 118 passing, `npm run test:race` passed 10 runs in a row (15 tests each) when run alone. Two runs that overlapped with `npm test` failed, hence the new note in step 2. `/health` answered `ok`, `database: up`. Text brought in line with decisions made since: theme palette (7.1), copy files, shadcn list, `sharp`, no async wrapper, the `test:race` command (section 6), the directory tree, and a milestone state table in section 8. No `.docs/evidence/`, coverage, `fe` tests or Playwright yet |
+| 2026-11-20 | 0387bc8 + uncommitted | 76 | 25 | 42 | Mocha replaced by Vitest 5, then M3 finished. Testing basics 11 done (TEST-4.2, 5, 6.2, 6.3, 8 newly `done`), Code coverage 10 done. `npm test` 224 passing in 15 files; `npm run coverage` passes its gate at 98.1 / 90.7 / 99.4 / 98.9 and fails it on the unit tests alone. First `.docs/evidence/` files: COV-3, 4, 5, 8, 9, 10. A stress run of the outbox tests found a real bug (new emails took the API's clock, the claim uses Postgres's), fixed in the `EmailOutbox` model with a regression test. Left on these cards: reading items TEST-1, 4.1, 7.1, and TEST-9 (Nock, M8) |
 
 ---
 

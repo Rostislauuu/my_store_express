@@ -5,7 +5,7 @@
 title my_store: auth components in be (Express API)
 
 Container(fe, "fe", "React, Vite", "Auth pages, /account, /admin/users, route guards. Refreshes silently on 401")
-Container(worker, "worker", "Node, cron", "flush-email-outbox sends auth emails. Optional auth-cleanup job")
+Container(worker, "worker", "Node, cron", "flush-email-outbox sends auth emails. Daily auth-cleanup job")
 ContainerDb(db, "PostgreSQL", "postgres:17", "users, sessions, audit_events, auth_tokens, email_outbox")
 
 Container_Boundary(be, "be (Express API)") {

@@ -16,6 +16,8 @@ const AUDIT_TYPES = new Set([
   "email_changed",
   "account_deleted",
   "role_changed",
+  // ITEMS_DFA. The subject isn't a user, so subjectId is null and the product is in metadata.
+  "product_created",
 ]);
 
 // metadata must never hold passwords or tokens.

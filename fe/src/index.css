@@ -130,8 +130,77 @@
     }
 }
 /*
+ * react-datepicker's inline calendar (components/date-range-picker), drawn with the theme
+ * tokens instead of the library's stock stylesheet, which isn't imported. The header is our
+ * own (renderCustomHeader); these rules cover the grid of days and the range states. A range
+ * is shown by shape and weight as well as colour: filled, rounded ends in bold.
+ */
+@layer components {
+  .react-datepicker {
+    @apply relative flex gap-4 text-sm text-popover-foreground;
+  }
+  /* Announcements, and full day names ("Monday") beside the visible "Mo", for screen readers only. */
+  .react-datepicker__aria-live,
+  .react-datepicker__sr-only {
+    @apply sr-only;
+  }
+  .react-datepicker__day-names,
+  .react-datepicker__week {
+    @apply grid grid-cols-7;
+  }
+  .react-datepicker__day-name {
+    @apply flex h-8 items-center justify-center text-xs text-muted-foreground;
+  }
+  .react-datepicker__day {
+    @apply relative flex size-9 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50;
+  }
+  .react-datepicker__day:not([aria-disabled="true"], [aria-selected="true"], .react-datepicker__day--in-selecting-range):hover {
+    @apply bg-muted;
+  }
+  .react-datepicker__day[aria-disabled="true"] {
+    @apply text-muted-foreground opacity-50;
+  }
+  /* The calendar shows only its own month's days; the neighbours are blank. */
+  .react-datepicker__day--outside-month {
+    @apply pointer-events-none invisible;
+  }
+  /* Today: bold with a dot under the number. */
+  .react-datepicker__day--today {
+    @apply font-semibold after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-current;
+  }
+  .react-datepicker__day--in-range {
+    @apply rounded-none bg-primary/35;
+  }
+  /* While the last day is being chosen, the days up to the pointer preview the range. */
+  .react-datepicker__day--in-selecting-range {
+    @apply rounded-none bg-primary/20;
+  }
+  .react-datepicker__day--range-start,
+  .react-datepicker__day--range-end,
+  .react-datepicker__day--selecting-range-start,
+  .react-datepicker__day--selecting-range-end {
+    @apply bg-primary font-semibold text-primary-foreground;
+  }
+  .react-datepicker__day--range-start,
+  .react-datepicker__day--selecting-range-start {
+    @apply rounded-l-md;
+  }
+  .react-datepicker__day--range-end,
+  .react-datepicker__day--selecting-range-end {
+    @apply rounded-r-md;
+  }
+  /* A range that wraps onto the next week gets rounded where each row starts and ends. */
+  .react-datepicker__week > :first-child {
+    @apply rounded-l-md;
+  }
+  .react-datepicker__week > :last-child {
+    @apply rounded-r-md;
+  }
+}
+/*
  * Pointer cursor on everything clickable. Tailwind v4 leaves buttons on the
- * default cursor, and shadcn menu and select items set cursor-default. This
+ * default cursor, shadcn menu and select items set cursor-default, and the
+ * calendar's days are plain cells (role="gridcell"). This
  * block is deliberately outside @layer: unlayered rules beat every layer, so it
  * wins over those utilities without editing components/ui. Disabled controls are
  * excluded and keep their own cursor (cursor-not-allowed, or no pointer events).
@@ -146,7 +215,8 @@
     [role="menuitemcheckbox"],
     [role="menuitemradio"],
     [role="option"],
-    [role="tab"]
+    [role="tab"],
+    .react-datepicker__day
   ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
   cursor: pointer;
 }
