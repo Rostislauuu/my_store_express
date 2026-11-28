@@ -9,6 +9,7 @@ function toPublicProduct(product, { cover = product.cover } = {}) {
     name: product.name,
     priceCents: product.price,
     status: product.status,
+    isTop: product.isTop,
     available: product.availableQuantity,
     image: cover ? toProductImage(cover) : null,
     createdAt: product.createdAt.toISOString(),

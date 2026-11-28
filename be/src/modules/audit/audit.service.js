@@ -18,6 +18,8 @@ const AUDIT_TYPES = new Set([
   "role_changed",
   // ITEMS_DFA. The subject isn't a user, so subjectId is null and the product is in metadata.
   "product_created",
+  // CRON_DFA. Set by the pick-top-item job: no actor, the product ids in metadata.
+  "top_item_changed",
 ]);
 
 // metadata must never hold passwords or tokens.

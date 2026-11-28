@@ -2,6 +2,7 @@ import { CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 
 import type { TApiStaffProduct } from "@/api/products";
 import { ProductImage } from "@/components/product-image";
+import { TopBadge } from "@/components/top-badge";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DateTime } from "@/shared/date-time";
@@ -40,6 +41,7 @@ export const ProductsTable = ({ products }: TProductsTableProps) => (
             </TableCell>
             <TableCell className="max-w-64 whitespace-normal">
               <div className="font-medium">{product.name}</div>
+              {product.isTop && <TopBadge className="my-0.5" />}
               {/* The stock column hides on phones, so the stock moves under the name. */}
               <div className="text-xs text-muted-foreground sm:hidden">{staffStockLabel(product)}</div>
               {product.imageCount > 1 && (

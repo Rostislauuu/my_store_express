@@ -1,0 +1,35 @@
+@startuml cron-c4-component
+' C4 Component diagram: the worker process. See CRON_DFA.md, section 5.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.11.0/C4_Component.puml
+
+title my_store: components in worker (cron jobs)
+
+Person(dev, "Developer", "npm run job -w be -- <name>")
+ContainerDb(db, "PostgreSQL", "postgres:17", "job_runs, products, reservations, email_outbox, sessions, auth_tokens, audit_events. Advisory locks")
+System_Ext(email, "Email provider", "Log transport now, SendGrid from M8")
+Container(be, "be (Express API)", "Node, Express 5", "Queues email and flushes it right after each commit. Schedules nothing")
+
+Container_Boundary(worker, "worker (Node)") {
+  Component(entry, "worker.js", "Entry point", "Checks env, connects, starts the scheduler if CRON_ENABLED. SIGTERM: stop ticks, wait up to 25 s, close the pool")
+  Component(cli, "scripts/run-job.js", "CLI", "Runs one job once, trigger manual. Exit 0, 1 or 2")
+  Component(config, "config/cron.js", "Config", "STORE_TIMEZONE and one CRON_* expression per job, validated on start")
+  Component(scheduler, "jobs/scheduler.js", "cron package", "One CronJob per job, timeZone set, waitForCompletion")
+  Component(runner, "jobs/runner.js", "Runner", "job_runs row, advisory lock per job, outcome and duration from the database clock")
+  Component(registry, "jobs/index.js", "Registry", "release-expired-reservations, flush-email-outbox, auth-cleanup, pick-top-item")
+  Component(modules, "Module public APIs", "Services", "reservations.releaseExpired, email.flushOutbox, auth.cleanupAuthData, catalog.pickTopItem")
+}
+
+Rel(entry, config, "Reads")
+Rel(entry, scheduler, "Starts and stops")
+Rel(scheduler, registry, "Schedules every job")
+Rel(scheduler, runner, "Each tick: runJob(job, schedule)")
+Rel(dev, cli, "Runs")
+Rel(cli, runner, "runJob(job, manual)")
+Rel(runner, registry, "Calls job.run()")
+Rel(registry, modules, "Each job calls one function")
+Rel(runner, db, "job_runs, pg_try_advisory_xact_lock", "SQL")
+Rel(modules, db, "Their own transactions, SKIP LOCKED", "SQL")
+Rel(modules, email, "Sends due rows", "API or SMTP")
+Rel(be, db, "Writes email_outbox rows", "SQL")
+
+@enduml

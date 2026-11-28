@@ -306,10 +306,26 @@ describe("Catalog endpoints", () => {
         name: "Desk lamp",
         priceCents: 6000,
         status: "active",
+        isTop: false,
         available: 2,
         image: null,
         createdAt: "2026-11-10T00:00:00.000Z",
       });
+    });
+
+    it("marks top items with isTop, which the list, product page and staff list all carry", async () => {
+      await lamp.update({ isTop: true });
+
+      const list = await anonymous().get("/products");
+      const detail = await anonymous().get(`/products/${lamp.id}`);
+      const staff = await as(await createUser({ role: "staff" })).get("/staff/products");
+
+      expect(list.body.items.map(({ name, isTop }) => [name, isTop])).to.deep.equal([
+        ["Mug", false],
+        ["Desk lamp", true],
+      ]);
+      expect(detail.body.product.isTop).to.equal(true);
+      expect(staff.body.items.find((item) => item.name === "Desk lamp").isTop).to.equal(true);
     });
 
     it("filters by each status and all", async () => {

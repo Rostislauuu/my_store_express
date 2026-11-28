@@ -27,6 +27,8 @@ export default defineConfig({
       exclude: [
         // Wiring and config: run by every test, so they'd only inflate the numbers.
         "src/server.js",
+        // The worker's entry point, like server.js: its parts (jobs/) are tested directly.
+        "src/worker.js",
         "src/config/**",
         // OpenAPI JSDoc and Swagger UI, documentation rather than behaviour.
         "src/modules/docs/**",

@@ -571,6 +571,7 @@
           "name",
           "priceCents",
           "status",
+          "isTop",
           "available",
           "image",
           "createdAt"
@@ -590,6 +591,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
+          },
+          "isTop": {
+            "type": "boolean",
+            "description": "A top item, shown with a \"Top\" badge.",
+            "example": false
           },
           "available": {
             "type": "integer",

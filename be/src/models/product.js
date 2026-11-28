@@ -32,6 +32,8 @@ module.exports = (sequelize) => {
         defaultValue: "active",
         validate: { isIn: [PRODUCT_STATUSES] },
       },
+      // Highlighted with a "Top" badge. Set in SQL for now; staff editing comes with the edit DFA.
+      isTop: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       onHand: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, validate: { min: 0 } },
       reserved: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, validate: { min: 0 } },
       // SEQ-12. Stock nobody holds. Customers see their own hold added back (evaluateLine).

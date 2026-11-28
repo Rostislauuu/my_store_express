@@ -20,6 +20,7 @@ const models = {
   CartItem: require("./cart-item")(sequelize),
   Reservation: require("./reservation")(sequelize),
   ReservationItem: require("./reservation-item")(sequelize),
+  JobRun: require("./job-run")(sequelize),
 };
 
 for (const model of Object.values(models)) {

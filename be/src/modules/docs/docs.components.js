@@ -251,12 +251,13 @@ const components = {
     },
     Product: {
       type: "object",
-      required: ["id", "name", "priceCents", "status", "available", "image", "createdAt"],
+      required: ["id", "name", "priceCents", "status", "isTop", "available", "image", "createdAt"],
       properties: {
         id: { type: "integer", example: 42 },
         name: { type: "string", example: "Desk lamp" },
         priceCents: { type: "integer", example: 6000 },
         status: { $ref: "#/components/schemas/ProductStatus" },
+        isTop: { type: "boolean", description: 'A top item, shown with a "Top" badge.', example: false },
         available: { type: "integer", description: "on_hand minus units held in checkouts.", example: 1 },
         image: {
           description: "The cover picture, or null.",

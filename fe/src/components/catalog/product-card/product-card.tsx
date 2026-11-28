@@ -5,6 +5,7 @@ import type { TApiProduct } from "@/api/products";
 import { AddToCartButton } from "@/components/add-to-cart-button";
 import { ProductImage } from "@/components/product-image";
 import { StockStatus } from "@/components/stock-status";
+import { TopBadge } from "@/components/top-badge";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { Money } from "@/shared/money";
@@ -28,14 +29,17 @@ export const ProductCard = ({ product, signedIn, inCart }: TProductCardProps) =>
 
   return (
     <Card className={cn("w-full gap-0 overflow-hidden py-0", isDiscontinued && "bg-muted")}>
-      {/* The name is the one link in the tab order; the picture is the same link for the mouse. */}
-      <Link to={to} state={state} tabIndex={-1} aria-hidden>
-        <ProductImage
-          src={product.image?.thumbUrl ?? null}
-          alt=""
-          className={cn("w-full rounded-none", isDiscontinued && "opacity-60")}
-        />
-      </Link>
+      <div className="relative">
+        {/* The name is the one link in the tab order; the picture is the same link for the mouse. */}
+        <Link to={to} state={state} tabIndex={-1} aria-hidden>
+          <ProductImage
+            src={product.image?.thumbUrl ?? null}
+            alt=""
+            className={cn("w-full rounded-none", isDiscontinued && "opacity-60")}
+          />
+        </Link>
+        {product.isTop && <TopBadge className="pointer-events-none absolute top-2 left-2 shadow-sm" />}
+      </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex flex-col gap-1">
           <h2 className="leading-snug font-medium">

@@ -7,7 +7,7 @@ const { sequelize } = require("../../src/models");
 async function resetDatabase() {
   await sequelize.query(
     `TRUNCATE reservation_items, reservations, cart_items, carts, product_images, products,
-              email_outbox, audit_events, auth_tokens, sessions, users CASCADE`,
+              email_outbox, audit_events, auth_tokens, sessions, users, job_runs CASCADE`,
   );
 }
 

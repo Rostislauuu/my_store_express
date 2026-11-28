@@ -43,7 +43,15 @@ function createUsers(count, overrides = {}) {
 }
 
 /** price is in cents. The description stays empty unless given, as items created without one are. */
-function createProduct({ price = 5000, onHand = 10, reserved = 0, status = "active", name, description = "" } = {}) {
+function createProduct({
+  price = 5000,
+  onHand = 10,
+  reserved = 0,
+  status = "active",
+  name,
+  description = "",
+  isTop = false,
+} = {}) {
   return Product.create({
     name: name ?? faker.commerce.productName(),
     price,
@@ -51,6 +59,7 @@ function createProduct({ price = 5000, onHand = 10, reserved = 0, status = "acti
     reserved,
     status,
     description,
+    isTop,
   });
 }
 

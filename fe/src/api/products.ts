@@ -34,6 +34,8 @@ export type TApiProduct = {
   name: string;
   priceCents: number;
   status: TProductStatus;
+  /** A top item, shown with TopBadge. */
+  isTop: boolean;
   /** on_hand minus units held in checkouts. */
   available: number;
   /** The cover picture. */

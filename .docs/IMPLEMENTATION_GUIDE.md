@@ -30,7 +30,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 
 | Item | Why | How to handle it |
 |---|---|---|
-| **Docker card, steps 3–5** | The card asks you to clone and run someone else's project | Do it literally as a 1-hour warm-up in M0, then dockerize `my_store` |
+| **Docker card, steps 3–5** | The card asks you to clone and run someone else's project | Steps 4 and 5 are shown on `my_store`'s own compose stack (`DOCK-4.md`, `DOCK-5.md`). Step 3 stays partial until a project is actually cloned with Git: a small third-party one, or `my_store` from GitHub once it's pushed |
 | **Cart PoC** | The card asks for a *small* runnable slice, so the reviewer should not have to read the whole app | Keep it in one isolated module with its own one-command test (section 6) |
 | **SendGrid 2FA and domain authentication** | These are account and DNS tasks with no code | Do them in the SendGrid dashboard and keep screenshots as evidence |
 
@@ -116,7 +116,7 @@ my_store/
 ├─ be/
 │  ├─ package.json  Dockerfile  vitest.config.mjs  .sequelizerc
 │  ├─ openapi.json         # exported from Swagger, consumed by fe
-│  ├─ db/{migrations,seeders,sql}/
+│  ├─ db/{migrations,seeders}/
 │  ├─ scripts/             # export-openapi.js
 │  ├─ public/  uploads/  views/
 │  ├─ src/
@@ -366,7 +366,7 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | Milestone | Hours | Build | Done when |
 |---|---|---|---|
 | **M0** Bootstrap | 10 | Save this guide as `.docs/IMPLEMENTATION_GUIDE.md` in the repo. Docker warm-up with a third-party repo. Monorepo with `fe` and `be` workspaces, Express skeleton, Vite skeleton, Dockerfile, compose with Postgres and Redis | `docker compose up`, `GET /health` responds, and the Vite app displays it (met; the display was removed after F1 wiring, since every page now reaches the API through `/auth/me`) |
-| **M1** PostgreSQL by hand | 8 | Create, populate and query tables in `psql`. Run two sessions and watch one `UPDATE` block the other | `db/sql/` scripts committed and the blocking behaviour understood |
+| **M1** PostgreSQL in the app | 8 | Raw SQL migrations (tables, keys, `CHECK`s, indexes), hand-written locking queries, transactions with row locks | The card's items are shown by the app's own SQL, with no separate scripts |
 | **M2** API + ORM | 24 | Sequelize, migrations, auth, catalog CRUD, filtering, uploads, views, errors, CORS, Swagger | Catalog works through Swagger UI and all Express items are done |
 | **F1** Client foundation | 10 | Layout shell, typed client, register and login, catalog, product page | A customer can browse and sign in, through real CORS |
 | **M3** Test harness | 12 | Vitest, test database, factories, coverage thresholds, retro-fit M2 tests | `npm test` is green and the coverage gate fails when it should |
@@ -379,28 +379,29 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | **F3** Staff UI + end-to-end | 8 | Staff products page with image upload, Playwright race spec, `fe` Docker image | Situations 3 and 4 can be triggered live from the staff page |
 | **M9** Hardening | 9 | Close coverage gaps, performance pass, thin CI for both workspaces, review rehearsal | Section 10 demo runs from a clean clone |
 
-**Where it stands (2026-11-20).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. The table still sets which milestone each row belongs to, but what's left now is:
+**Where it stands (2026-11-24).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. On 2026-11-22 PostgreSQL basics was checked against the app's own code (86%), and the Docker card's run-and-access steps were shown on `my_store`. On 2026-11-24 the Cron Jobs card was built around one job, `pick-top-item` (`CRON_DFA.md`). The PDP cards stand at 68% done (86 of 127, section 13.1). The table still sets which milestone each row belongs to, but what's left now is:
 
 | Milestone | State | Open |
 |---|---|---|
-| M0 | Code done | DOCK-2 to DOCK-5 evidence (the warm-up with a third-party repo) |
-| M1 | Not started | Every `db/sql/` script and the two-session experiment (PG-1 to PG-7). Do this before the M4 review, since the review leans on it |
+| M0 | Code done | DOCK-2 (`docker run hello-world`) and the Git clone in DOCK-3. DOCK-4 and DOCK-5 are shown on `my_store` |
+| M1 | Done except aggregates | Every item is judged by what the app itself uses. PG-5 is partial: the app uses `count` only, so it needs a feature with `SUM`/`GROUP BY` (EXP-9's staff dashboard fits) |
 | M2 | Mostly done | EJS dashboard (EXP-9), debugging notes (SET-9, EXP-10, SEQ-17), a stored-column getter (SEQ-12), a backfill and a column rename (SEQ-19). Catalog *editing* (price, stock, discontinue, pictures) moved to the next items DFA |
 | F1 | Done except the typed client | FE-2: `openapi-typescript` and the generated types on each call |
 | M3 | Done except reading | Vitest, Supertest, Faker factories, the test database, coverage with its gate, and tests for every endpoint. Left: the reading items TEST-1, TEST-4.1 and TEST-7.1 (theory file). The coverage card's M9 rows (COV-4, 8, 9, 10) were done early, in the same pass. CI uploading LCOV is still M9 |
 | M4 | Drafted | Rendered C4 images and a backend colleague's review. M5 code exists already, so the review now checks the design against the built code |
 | M5 | Done except one call site | CART-9.4 needs the staff discontinue action, which belongs to the next items DFA. SEQ-9 needs the "before" N+1 version, SEQ-22 the pool exhaustion notes |
 | F2 | Built, untested | Component tests for FE-6 and FE-7, which need Vitest, React Testing Library and MSW in `fe` |
-| M6, M7, M8 | Not started | Partial rows exist only where earlier work already covers part (CRON-6, MAIL-2, MAIL-4, MAIL-6) |
+| M7 | Started | Built: the worker, `job_runs`, overlap protection, DST tests and `pick-top-item` (`CRON_DFA.md`). Left: moving the sweep and the outbox poll from the API into jobs, and `auth-cleanup` |
+| M6, M8 | Not started | Partial rows exist only where earlier work already covers part (MAIL-2, MAIL-4, MAIL-6) |
 | F3 | Started | Items page with create and upload exists. Missing: editing (FE-9), Playwright (FE-10), the `fe` image (FE-11) |
 
-**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then M1 and the M4 review, then M6, M7, M8 as planned.
+**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then the M4 review, then M6, M7, M8 as planned.
 
 **Auth is larger than the hours above assumed.** `AUTH_DFA.md` splits it into stage A (core, inside M2 and F1, roughly +8 hours) and stage B (email flows, inside M8, roughly +8 hours). Adjust after stage A, like the other estimates.
 
 **Why this order**
 
-- PostgreSQL by hand comes before Sequelize so you can read the SQL that the ORM generates.
+- The migrations and the locking queries are raw SQL, so the SQL the ORM generates can be read next to SQL written by hand.
 - Tests start at M3, not the end, so every later feature is written with tests available.
 - The DFA comes before the cart code because the card makes it a design exercise, and M1's locking experiment gives you what you need to write it.
 - SendGrid is deliberately late because of the trial clock (section 11).
@@ -410,13 +411,14 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 
 | Job | Schedule | Purpose |
 |---|---|---|
-| `release-expired-reservations` | Every minute | Returns stock from expired holds. Until M7 the API runs the same function on an interval |
-| `flush-email-outbox` | Every minute | Sends queued email |
-| `auth-cleanup` | Daily at 03:00, store timezone | Deletes ended sessions, used tokens and old audit events (`AUTH_DFA.md` 4.6). The DST test runs against it |
+| `pick-top-item` (built) | Daily at 00:00, Kyiv time | Makes a random active, in-stock product the one top item (`CRON_DFA.md` 1.4) |
+| `release-expired-reservations` | Every minute | Returns stock from expired holds. Until it's built the API runs the same function on an interval |
+| `flush-email-outbox` | Every minute | The backstop for queued email; the API still flushes right after each commit |
+| `auth-cleanup` | Daily at 05:30, Kyiv time | Deletes ended sessions, used tokens, old audit events (`AUTH_DFA.md` 4.6) and old `job_runs`. Not 03:00 or 04:30: on Kyiv's DST days the `cron` package moves 03:00 to 04:00 and runs 04:xx twice (`CRON_DFA.md` 1.6) |
 
 The cart needs no other job: situation 4's emails are queued by the discontinue transaction, and carts never expire (`CART_DFA.md`).
 
-**Overlap protection has two layers.** An in-process flag and a Redis `SET NX PX` lock prevent wasted work. Correctness comes from `FOR UPDATE SKIP LOCKED` in the SQL, because a lock stored in an evicting cache can disappear.
+**Overlap protection has two layers.** `waitForCompletion` (in one process) and a Postgres advisory lock per job (across processes) prevent wasted work; a second run is recorded as `skipped`. Correctness comes from the SQL: `FOR UPDATE SKIP LOCKED`, and for the top item a partial unique index. The planned Redis lock was dropped (`CRON_DFA.md`): an advisory lock needs no extra service and is released when a crashed worker's session ends.
 
 ### 8.2 Rule for M6
 
@@ -479,13 +481,13 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
-| PG-1 | Create tables and databases | `db/sql/01_schema.sql` in `psql` | Script | M1 |
-| PG-2 | Populate and query | `02_seed.sql`, `03_queries.sql` | Script | M1 |
-| PG-3 | Joins | Carts with products and users | Script | M1 |
-| PG-4 | Foreign keys | Including `RESTRICT` versus `CASCADE` behaviour | Script | M1 |
-| PG-5 | Aggregates | Units held per product, revenue, carts per discontinued item | Script | M1 |
-| PG-6 | Updates and deletions | Restock and archive, always preceded by a `SELECT` of the same `WHERE` | Script | M1 |
-| PG-7 | Transactions | Two-session blocking experiment, rollback demo | Notes feed the DFA | M1 |
+| PG-1 | Create tables and databases | The raw SQL migrations; `CREATE DATABASE` for the test database | Migrations | M1 |
+| PG-2 | Populate and query | Seeders, checkout's `INSERT … RETURNING`, the products and admin user lists | Code | M1 |
+| PG-3 | Joins | Carts with products and users (`notifyDiscontinued`), the cart view, the cover join | Code, query-count tests | M1 |
+| PG-4 | Foreign keys | `RESTRICT`, `CASCADE` and `SET NULL` in the migrations; account deletion anonymizes because of `RESTRICT` | Migrations, tests | M1 |
+| PG-5 | Aggregates | Units held per product, revenue, carts per discontinued item, on the staff dashboard (EXP-9) | Dashboard | M1, M7 |
+| PG-6 | Updates and deletions | Relative stock updates, the outbox claim, cart and session deletes | Code | M1 |
+| PG-7 | Transactions | Checkout and every multi-step write; `FOR UPDATE` in id order, `SKIP LOCKED` | Race suite | M1 |
 
 ### 10.4 Sequelize ORM
 
@@ -568,7 +570,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | CRON-3 | Configure frequency | Expressions in env-overridable config | Config | M7 |
 | CRON-4 | Start, stop, test locally | `CRON_ENABLED`, SIGTERM drain, `npm run job -- <name>` | Demo | M7 |
 | CRON-5 | Log and debug | `job_runs` table with duration, count, error | Dashboard | M7 |
-| CRON-6 | Prevent overlap | Flag, Redis lock, `SKIP LOCKED` | Two-worker test | M7 |
+| CRON-6 | Prevent overlap | `waitForCompletion`, Postgres advisory lock, `SKIP LOCKED` and a unique index | Two-runs-at-once test | M7 |
 | CRON-7 | Scheduling and timezone issues | `TIMESTAMPTZ`, explicit timezone, DST-day test | Test | M7 |
 
 ### 10.9 SendGrid
@@ -591,9 +593,9 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 |---|---|---|---|---|
 | DOCK-1 | Install | Docker Desktop | `docker version` | M0 |
 | DOCK-2 | Hello World | `docker run hello-world` | Output | M0 |
-| DOCK-3 | Clone a Docker project | Small public compose project | Notes | M0 |
-| DOCK-4 | Run it | `docker compose up` | Notes | M0 |
-| DOCK-5 | Access and confirm | Open the service and verify it | Screenshot | M0 |
+| DOCK-3 | Clone a Docker project | A small public compose project, or `my_store` cloned fresh from GitHub | Notes | M0 |
+| DOCK-4 | Run it | `docker compose --profile api up -d` on `my_store` | `DOCK-4.md` | M0 |
+| DOCK-5 | Access and confirm | `/health`, `/api/docs`, a products request, `psql` and `redis-cli` inside their containers | `DOCK-5.md` | M0 |
 | DOCK-6 | Apply it to your own project (extra) | Multi-stage Dockerfile, compose with healthchecks and volumes | Clean-clone demo | M0, M9 |
 
 ### 10.11 Shopping Cart
@@ -679,20 +681,23 @@ To compare your work against the guide, ask: **"Run the PDP progress check from 
 
 ### 13.1 Summary
 
-| Card | Card # | Items | ✅ Done | 🟡 Partial | ⬜ Todo | Milestones |
-|---|---|---|---|---|---|---|
-| [Boot up project in Docker](#133-boot-up-project-in-docker) | 13 | 5 + 1 extra | 1 | 1 | 4 | M0, M9 |
-| [Setup express.js project](#134-setup-expressjs-project) | 15 | 10 | 9 | 0 | 1 | M0, M2, M3 |
-| [Express.js basics](#135-expressjs-basics) | 14 | 10 | 7 | 1 | 2 | M2, M7, M8 |
-| [PostgreSQL basics](#136-postgresql-basics) | 9 | 7 | 0 | 3 | 4 | M1 |
-| [Sequelize ORM](#137-sequelize-orm) | 10 | 24 | 18 | 5 | 1 | M2, M5, M9 |
-| [Testing basics](#138-testing-basics) | 12 | 15 | 11 | 0 | 4 | M3, M7, M8 |
-| [Code coverage](#139-code-coverage) | 11 | 10 | 10 | 0 | 0 | M3, M9 |
-| [Shopping Cart with Stock Awareness](#1310-shopping-cart-with-stock-awareness) | n/a | 20 | 15 | 2 | 3 | M4, M5, M9 |
-| [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 0 | 0 | 9 | M6 |
-| [Cron Jobs](#1312-cron-jobs) | 1 | 7 | 0 | 1 | 6 | M7 |
-| [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 0 | 3 | 6 | M8 |
-| [Front end](#1314-front-end-not-a-pdp-card) (not a PDP card) | n/a | 16 | 5 | 9 | 2 | M0, F1, F2, F3 |
+| Card | Card # | Items | ✅ Done | 🟡 Partial | ⬜ Todo | % done | Milestones |
+|---|---|---|---|---|---|---|---|
+| [Code coverage](#139-code-coverage) | 11 | 10 | 10 | 0 | 0 | 100% | M3, M9 |
+| [Cron Jobs](#1312-cron-jobs) | 1 | 7 | 7 | 0 | 0 | 100% | M7 |
+| [Setup express.js project](#134-setup-expressjs-project) | 15 | 10 | 9 | 0 | 1 | 90% | M0, M2, M3 |
+| [PostgreSQL basics](#136-postgresql-basics) | 9 | 7 | 6 | 1 | 0 | 86% | M1 |
+| [Sequelize ORM](#137-sequelize-orm) | 10 | 24 | 18 | 5 | 1 | 75% | M2, M5, M9 |
+| [Shopping Cart with Stock Awareness](#1310-shopping-cart-with-stock-awareness) | n/a | 20 | 15 | 2 | 3 | 75% | M4, M5, M9 |
+| [Testing basics](#138-testing-basics) | 12 | 15 | 11 | 0 | 4 | 73% | M3, M7, M8 |
+| [Express.js basics](#135-expressjs-basics) | 14 | 10 | 7 | 1 | 2 | 70% | M2, M7, M8 |
+| [Boot up project in Docker](#133-boot-up-project-in-docker) | 13 | 5 + 1 extra | 3 | 2 | 1 | 50% | M0, M9 |
+| [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 0 | 0 | 9 | 0% | M6 |
+| [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 0 | 3 | 6 | 0% | M8 |
+| **All PDP cards** | | **127** | **86** | **14** | **27** | **68%** | |
+| [Front end](#1314-front-end-not-a-pdp-card) (not a PDP card) | n/a | 16 | 5 | 9 | 2 | 31% | M0, F1, F2, F3 |
+
+**% done** counts ✅ items only, so partial ones add nothing. Rows are sorted by it. Cards at 70% or more count as finished for the PDP. Below that bar (2026-11-24): Docker 50% (DOCK-2 and the Git clone in DOCK-3 take it to 83%), and Redis and Sendgrid/Mailjet at 0%. The front end is listed for completeness and isn't in the PDP total.
 
 Auth (stage A of `AUTH_DFA.md` and the email outbox) is built, but it isn't a card of its own here. It counts only where it satisfies a card item above, and the notes say where.
 
@@ -701,6 +706,7 @@ Auth (stage A of `AUTH_DFA.md` and the email outbox) is built, but it isn't a ca
 | Column | Values |
 |---|---|
 | **Status** | ⬜ `todo`: nothing exists. 🟡 `partial`: started, or only some of it works; the note says what's missing. ✅ `done`: the item is implemented in this project, or its evidence file exists. ❌ `failing`: built, but its check or tagged test fails. ➖: covered by the row the note names |
+| **% done** (13.1) | ✅ items divided by all items on the card, rounded. Partial items count as not done |
 | **Stage** | The milestone by which the item must be finished |
 | **Notes** | Where it's implemented, what's missing, or why it can't be checked from the code. "Evidence" names the file in `.docs/evidence/` that proves an item the code can't show |
 
@@ -710,11 +716,11 @@ Card 13. **Task:** Docker Quick Start. **Objective:** To install Docker, and run
 
 | ID | Card item | Status | Stage | Notes |
 |---|---|---|---|---|
-| DOCK-1 | **Installation:** Install Docker on your local machine. You can find installation instructions for your specific operating system on the official Docker website: https://docs.docker.com/get-docker/ | ✅ done | M0 | Docker Desktop is installed; the compose stack ran on 2026-11-14 |
+| DOCK-1 | **Installation:** Install Docker on your local machine. You can find installation instructions for your specific operating system on the official Docker website: https://docs.docker.com/get-docker/ | ✅ done | M0 | Docker Desktop is installed: client and server 20.10.21, Compose v2.13.0 (`DOCK-4.md`) |
 | DOCK-2 | **Hello World:** Verify that you see the "Hello from Docker!" message, indicating a successful Docker installation. | ⬜ todo | M0 | Can't be checked from the code. Run `docker run hello-world` and save the output. Evidence: `DOCK-2.md` |
-| DOCK-3 | **Clone a Docker Project:** Find a simple Docker project on a version control platform like GitHub. Clone the project to your local machine using Git. | ⬜ todo | M0 | Happens outside this repo, so it can't be checked from the code. Name the project. Evidence: `DOCK-3.md` |
-| DOCK-4 | **Run the Docker Project:** Navigate to the root directory of the cloned Docker project using the terminal or command prompt. Look for a docker-compose.yml file or instructions on how to run the project. Use the appropriate commands (usually docker-compose up) to start the Docker containers defined in the project. | ⬜ todo | M0 | Outside this repo. Evidence: `DOCK-4.md` with the running containers |
-| DOCK-5 | **Access the Project:** Once the Docker containers are running, access the project in a web browser or through any specified endpoints. Confirm that the application or service provided by the Docker project is working as expected. | ⬜ todo | M0 | Outside this repo. Evidence: `DOCK-5.png` |
+| DOCK-3 | **Clone a Docker Project:** Find a simple Docker project on a version control platform like GitHub. Clone the project to your local machine using Git. | 🟡 partial | M0 | `my_store` is the Docker project used for DOCK-4 and DOCK-5, but it was written here, not cloned. Missing: an actual `git clone` of a compose project from GitHub (a small third-party one, or `my_store` once it has a remote) and `DOCK-3.md` naming it |
+| DOCK-4 | **Run the Docker Project:** Navigate to the root directory of the cloned Docker project using the terminal or command prompt. Look for a docker-compose.yml file or instructions on how to run the project. Use the appropriate commands (usually docker-compose up) to start the Docker containers defined in the project. | ✅ done | M0 | Shown on `my_store`: `docker compose --profile api up -d` starts Postgres, Redis and the API, all three healthy. The first run crashed on a stale API image, fixed with `--build`. Evidence: `DOCK-4.md` |
+| DOCK-5 | **Access the Project:** Once the Docker containers are running, access the project in a web browser or through any specified endpoints. Confirm that the application or service provided by the Docker project is working as expected. | ✅ done | M0 | Shown on `my_store`: `/health` answers `ok` with `database: up`, Swagger UI loads, a products request reads Postgres, and `psql` and `redis-cli` answer inside their containers. Evidence: `DOCK-5.md` |
 | DOCK-6 | *Extra, not on the card:* apply it to your own project | 🟡 partial | M0, M9 | `be/Dockerfile` (multi-stage: `dev`, `prod`) and `docker-compose.yml` with healthchecks and volumes exist. Missing: the `fe` image (FE-11) and the clean-clone demo |
 
 ### 13.4 Setup express.js project
@@ -757,13 +763,13 @@ Card 9. Should know:
 
 | ID | Card item | Status | Stage | Notes |
 |---|---|---|---|---|
-| PG-1 | Creating tables/databases | 🟡 partial | M1 | The app's tables are created by raw SQL migrations. Missing: the hand-written `db/sql/01_schema.sql` run in `psql` |
-| PG-2 | Populating and querying tables | ⬜ todo | M1 | `db/sql/02_seed.sql` and `03_queries.sql` |
-| PG-3 | Table joins | ⬜ todo | M1 | Carts with products and users |
-| PG-4 | Foreign keys | 🟡 partial | M1 | Migrations use `ON DELETE CASCADE` and `SET NULL`. Missing: the script comparing `RESTRICT` and `CASCADE` |
-| PG-5 | Aggregate functions | ⬜ todo | M1 | Units held per product, revenue, carts per discontinued item |
-| PG-6 | Updates/deletions | ⬜ todo | M1 | Restock and archive, each preceded by a `SELECT` with the same `WHERE` |
-| PG-7 | Transactions | 🟡 partial | M1 | Services use transactions with row locks (`User.lockActiveAdmins`). Missing: the two-session blocking experiment and a rollback. Evidence: `PG-7.md` |
+| PG-1 | Creating tables/databases | ✅ done | M1 | In the app: 13 raw SQL migrations (`be/db/migrations`) create every table, with identity keys, composite primary keys, `CHECK`s (`products_reserved_check` is the oversell backstop), a unique expression index (`lower(name)`), partial indexes (`reservations_one_pending_per_user_idx`), and `ALTER TABLE … ADD COLUMN` with a default (`add-catalog-columns`, `add-is-top`). The database itself: `test/global-setup.mjs` runs `CREATE DATABASE` for `my_store_test` |
+| PG-2 | Populating and querying tables | ✅ done | M1 | Inserting: `INSERT … ON CONFLICT DO NOTHING` (`Cart.lockForUser`), `INSERT … RETURNING` (checkout's reservation), `bulkCreate` (reservation items), the seeders. Querying: the products list (filters, a created-date range, sorting with an id tie-break, `LIMIT`/`OFFSET` plus a count, `catalog.service.js`), the admin user search (`ILIKE` with `%` and `_` escaped, `admin-users.service.js`), and raw `SELECT`s that compare with the database clock (`expires_at > now() AS live`) |
+| PG-3 | Table joins | ✅ done | M1 | Joins written through Sequelize `include`, checked by query-count tests: the products list `LEFT JOIN`s the cover, with the scope in the `ON` clause so there's one row per product (`catalog.service.js`); the cart view (cart → lines → products); order lines (reservation → items → product); and the card's exact case, carts with products and users, in `notifyDiscontinued` (`cart.service.js`: lines → cart → user, plus product). Plus a correlated subquery for `imageCount`. No hand-written `JOIN` in app code |
+| PG-4 | Foreign keys | ✅ done | M1 | 12 foreign keys in the migrations. `CASCADE`: sessions, auth tokens, carts, cart lines, product images, reservation items. `RESTRICT`: `cart_items.product_id` and `reservation_items.product_id` (items are discontinued, never deleted), and `reservations.user_id`, which is why account deletion anonymizes the user instead of deleting the row (`auth.service.js`). `SET NULL`: `audit_events`, `email_outbox`. Tested: deleting an account deletes the cart, and its lines cascade (`checkout.test.js`). Not tested: a `RESTRICT` refusal, since no code path deletes a product |
+| PG-5 | Aggregate functions | 🟡 partial | M1 | The app uses `count` only: `findAndCountAll` for list totals, `CartItem.count` for the 50-line cap, a correlated `count(*)` for `imageCount`. Cart totals are summed in JavaScript (`cart.serializer.js`). Missing: a feature that needs `SUM`/`GROUP BY`/`HAVING`, such as units held per product, revenue, or carts per discontinued item, for example on the EJS staff dashboard (EXP-9). |
+| PG-6 | Updates/deletions | ✅ done | M1 | Relative updates under a row lock (`UPDATE products SET on_hand = on_hand + :n, reserved = reserved + :m`, `changeStock` in `reservations.service.js`); the outbox claim (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING`); status changes (reservations, roles); account anonymization. Deletes: cart lines, carts (lines cascade), sessions and tokens. The "look before you change" habit appears as lock-then-check: `SELECT … FOR UPDATE`, then validate, then `UPDATE` |
+| PG-7 | Transactions | ✅ done | M1 | Every multi-step write runs in `sequelize.transaction` (checkout, cart writes, auth, role changes, item create with pictures). Rows are locked with `FOR UPDATE` in id order (`lockProducts`, `User.lockActiveAdmins`), and claimed with `FOR UPDATE SKIP LOCKED` (sweeper, outbox). A throw rolls back everything. Proven concurrently by `test/race` (50 customers for 10 units; a failing line holds nothing; opposite-order carts don't deadlock; two sweeps release each hold once). |
 
 ### 13.7 Sequelize ORM
 
@@ -905,17 +911,17 @@ Card 8. The card is tagged Develop but lists only questions, so each question is
 
 ### 13.12 Cron Jobs
 
-Card 1. You should be able to:
+Card 1. The design is in `CRON_DFA.md`, partly built. You should be able to:
 
 | ID | Card item | Status | Stage | Notes |
 |---|---|---|---|---|
-| CRON-1 | create and configure cron jobs in a Node.js application | ⬜ todo | M7 | `worker.js` and a job registry, separate from `server.js` |
-| CRON-2 | schedule recurring tasks using packages like cron or node-cron | ⬜ todo | M7 | The three jobs in section 8.1: `release-expired-reservations`, `flush-email-outbox`, `auth-cleanup` |
-| CRON-3 | configure execution frequency using cron expressions | ⬜ todo | M7 | Expressions in env-overridable config |
-| CRON-4 | start, stop, and test cron jobs locally | ⬜ todo | M7 | `CRON_ENABLED`, SIGTERM drain, `npm run job -- <name>` |
-| CRON-5 | log and debug cron job execution | ⬜ todo | M7 | `job_runs` with duration, count and error |
-| CRON-6 | prevent simple duplicate or overlapping executions | 🟡 partial | M7 | The email outbox poller and the reservations sweeper use a running flag and `FOR UPDATE SKIP LOCKED`; two sweeps at once release each hold once (`be/test/race`). Missing: the cron jobs and the Redis lock |
-| CRON-7 | troubleshoot common scheduling and timezone issues | ⬜ todo | M7 | `TIMESTAMPTZ`, explicit timezone, a DST-day test |
+| CRON-1 | create and configure cron jobs in a Node.js application | ✅ done | M7 | `src/worker.js`, a second entry point with no HTTP port, and the job registry `src/jobs/index.js` (`{ name, run }` per job). `npm run dev` starts it with the API and the front end; compose has a `worker` service (`api` profile) |
+| CRON-2 | schedule recurring tasks using packages like cron or node-cron | ✅ done | M7 | The `cron` package (4.4.0, `CronJob.from`) in `src/jobs/scheduler.js`. One job so far, `pick-top-item`: daily at 00:00 Kyiv time, a random active, in-stock product becomes the one top item (`catalog.pickTopItem`, `pick-top-item.test.js`). The other three jobs of section 8.1 are planned in `CRON_DFA.md` |
+| CRON-3 | configure execution frequency using cron expressions | ✅ done | M7 | Six-field expressions per job in the environment (`CRON_PICK_TOP_ITEM`), plus `STORE_TIMEZONE`; `config/cron.js` validates both when the worker starts and names the bad variable (`cron-config.test.js`) |
+| CRON-4 | start, stop, and test cron jobs locally | ✅ done | M7 | `npm run dev:worker`; `CRON_ENABLED=false` schedules nothing; `npm run job -- <name>` runs one job by hand (exit 0, 1 or 2); SIGTERM stops the ticks and waits up to 25 s for running jobs. Checked by hand on 2026-11-24 and in `worker.test.js` |
+| CRON-5 | log and debug cron job execution | ✅ done | M7 | Every run is a `job_runs` row: trigger, status (`running`, `succeeded`, `skipped`, `failed`), start, finish and duration from the database clock, items, details, and the error message cut to 2,000 characters. Log lines carry the run id. A database outage is logged once (`worker.test.js`) |
+| CRON-6 | prevent simple duplicate or overlapping executions | ✅ done | M7 | `waitForCompletion` skips a tick while the last run is going; a Postgres advisory lock per job makes a second process's run `skipped` (tested with two at once, and with the lock held from another session); `pickTopItem` also queues concurrent calls, and `products_one_top_idx` allows one top item whatever runs. The sweep and outbox keep `FOR UPDATE SKIP LOCKED` |
+| CRON-7 | troubleshoot common scheduling and timezone issues | ✅ done | M7 | `timestamptz` throughout, an explicit zone (`Europe/Kyiv`), and DST tests that compute the package's real next runs across both 2026 change days (`cron-config.test.js`). They found that `cron` 4.4.0 runs a 04:xx job twice on the autumn day and moves 03:00 to 04:00 in spring, so daily jobs avoid 03:00 to 04:59 |
 
 ### 13.13 Sendgrid/Mailjet (email provider) integration
 
@@ -1023,6 +1029,9 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | 2026-11-15 | 0387bc8 + uncommitted | 60 | 30 | 53 | Cart (M5, F2) and items (ITEMS_DFA) built since the last line. Summary recounted from the rows, which had moved ahead of it. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm test` 112 passing, `npm run test:race` passed 10 runs in a row (15 tests each). Status changes in this check: SET-8 `done` (`npm test` exists), TEST-4.2 `partial` (hand-written stubs). No coverage, `fe` tests or Playwright yet, and no `.docs/evidence/` |
 | 2026-11-20 | 0387bc8 + uncommitted | 61 | 30 | 52 | Since the last line: product page, created-date range filter, `sortingParameter`/`sortingValue` sorting. FE-5 `done`. Summary corrected (the Front end row was one behind its rows). No row regressed. Lint shows only the two expected shadcn warnings, `npm run build` passes (one chunk-size warning, 962 kB), `npm test` 118 passing, `npm run test:race` passed 10 runs in a row (15 tests each) when run alone. Two runs that overlapped with `npm test` failed, hence the new note in step 2. `/health` answered `ok`, `database: up`. Text brought in line with decisions made since: theme palette (7.1), copy files, shadcn list, `sharp`, no async wrapper, the `test:race` command (section 6), the directory tree, and a milestone state table in section 8. No `.docs/evidence/`, coverage, `fe` tests or Playwright yet |
 | 2026-11-20 | 0387bc8 + uncommitted | 76 | 25 | 42 | Mocha replaced by Vitest 5, then M3 finished. Testing basics 11 done (TEST-4.2, 5, 6.2, 6.3, 8 newly `done`), Code coverage 10 done. `npm test` 224 passing in 15 files; `npm run coverage` passes its gate at 98.1 / 90.7 / 99.4 / 98.9 and fails it on the unit tests alone. First `.docs/evidence/` files: COV-3, 4, 5, 8, 9, 10. A stress run of the outbox tests found a real bug (new emails took the API's clock, the claim uses Postgres's), fixed in the `EmailOutbox` model with a regression test. Left on these cards: reading items TEST-1, 4.1, 7.1, and TEST-9 (Nock, M8) |
+| 2026-11-22 | 509571c | 78 | 26 | 39 | Docker card checked against its screenshot (wording matches). DOCK-4 and DOCK-5 `done` on `my_store`'s own stack, DOCK-3 `partial` (own project, not cloned). `docker compose --profile api up -d` first crashed on a stale API image (`MODULE_NOT_FOUND`, dependencies added since it was built); `--build` fixed it, and all three containers came up healthy. Evidence: DOCK-4, DOCK-5. Left on the card: DOCK-2 (`hello-world`), the Git clone in DOCK-3, and DOCK-6's `fe` image and clean-clone demo |
+| 2026-11-22 | 509571c + uncommitted | 84 | 24 | 35 | PostgreSQL basics checked against the app's own code: PG-1 to PG-4, PG-6 and PG-7 `done` (migrations, services, the race suite), PG-5 `partial` (the app uses `count` only; no feature needs `SUM`/`GROUP BY` yet). PostgreSQL basics 6 of 7. Separate `psql` practice scripts were written, then dropped as redundant, since the app is the evidence. Also added: `products.is_top` (migration with a data fix for "Ros test item", undo and redo checked), `isTop` on every product response, OpenAPI re-exported, ITEMS_DFA sections 4.5, 6 and 7, and a `TopBadge` on the product card, product page and staff table, checked in the browser at desktop and phone width. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm test` 225 passing |
+| 2026-11-24 | 509571c + uncommitted | 91 | 23 | 29 | Cron Jobs built around `pick-top-item` (`CRON_DFA.md`): `worker.js`, the job registry, runner and scheduler (`cron` 4.4.0), `job_runs`, `products_one_top_idx`, `npm run job`, a compose `worker` service. CRON-1 to CRON-7 `done`; Cron Jobs 7 of 7. The DST tests found that `cron` 4.4.0 runs a 04:xx Kyiv job twice on the autumn change day, so `auth-cleanup` moves to 05:30; a test of three picks at once found that locking the current top row doesn't serialize picks when there is none, fixed with an advisory lock. Checked by hand: `npm run job -- pick-top-item` and the worker on a 3-second schedule, stopped with SIGTERM. Lint shows only the two expected shadcn warnings, `npm test` 257 passing, coverage 98.2 / 91.1 / 99.5 / 99.0 (`src/worker.js` excluded like `server.js`) |
 
 ---
 

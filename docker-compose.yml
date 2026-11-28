@@ -37,7 +37,8 @@ services:
       context: .
       dockerfile: be/Dockerfile
       target: dev
-    environment:
+    # Shared with the worker below (a YAML anchor), so both read the same settings.
+    environment: &be-environment
       NODE_ENV: development
       API_PORT: 8000
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
@@ -61,6 +62,10 @@ services:
       UPLOADS_PUBLIC_URL: ${UPLOADS_PUBLIC_URL:-http://localhost:8000/uploads}
       # Not read yet. The cache (M6) will use it.
       REDIS_URL: redis://redis:6379
+      # Read by the worker only (CRON_DFA).
+      CRON_ENABLED: ${CRON_ENABLED:-true}
+      STORE_TIMEZONE: ${STORE_TIMEZONE:-Europe/Kyiv}
+      CRON_PICK_TOP_ITEM: ${CRON_PICK_TOP_ITEM:-0 0 0 * * *}
     ports:
       - "8000:8000"
     volumes:
@@ -78,6 +83,24 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+
+  worker:
+    # The scheduled jobs (CRON_DFA). Same image and settings as be, no port.
+    # `docker compose stop worker` sends SIGTERM: it lets running jobs finish first.
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: be/Dockerfile
+      target: dev
+    command: ["node", "--watch", "src/worker.js"]
+    environment: *be-environment
+    volumes:
+      - ./be/src:/app/be/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 30s
 
 volumes:
   postgres-data:

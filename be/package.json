@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../.env src/server.js",
     "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "dev:worker": "node --watch --env-file-if-exists=../.env src/worker.js",
+    "job": "node --env-file-if-exists=../.env scripts/run-job.js",
     "lint": "oxlint",
     "test": "vitest run",
     "test:race": "vitest run test/race",
@@ -30,6 +33,7 @@
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
+    "cron": "4.4.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.4",
     "express-validator": "^7.3.2",

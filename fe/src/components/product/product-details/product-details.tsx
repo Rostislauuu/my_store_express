@@ -4,6 +4,7 @@ import type { TApiProductDetail } from "@/api/products";
 import { ProductGallery } from "@/components/product/product-gallery";
 import { ProductPurchase } from "@/components/product/product-purchase";
 import { StockStatus } from "@/components/stock-status";
+import { TopBadge } from "@/components/top-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DateTime } from "@/shared/date-time";
 import { Money } from "@/shared/money";
@@ -29,6 +30,7 @@ export const ProductDetails = ({ product, signedIn, inCart }: TProductDetailsPro
 
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
+        {product.isTop && <TopBadge />}
         <h1 className="text-2xl font-semibold sm:text-3xl">{product.name}</h1>
         <p className="text-2xl font-semibold">
           <Money cents={product.priceCents} />

@@ -444,6 +444,7 @@ flowchart LR
 | `src/components/stock-status/` | `StockStatus`: the stock line from 1.4 with its icon, on cards and the product page |
 | `src/pages/product/` | `ProductPage`, `/products/:productId`, public (FE-5). An id that isn't digits, or a `404`, shows "Product not found" with a link back. "Back to products" goes to `state.backTo` (through `safeRedirect`) or `/`. Status, price and `available` come from `useAvailability` once it answers, the rest from `useProduct` |
 | `src/components/product/product-details/` | Two columns from `md`, one on phones, pictures first: gallery; name, live price, `StockStatus`, "N in your cart", `ProductPurchase`, the description (plain text, `whitespace-pre-line`) and the date added. `ProductDetailsSkeleton` for loading |
+| `src/components/top-badge/` | Added 2026-11-22. `TopBadge`: a filled star and the word "Top" in a peach (`accent`) badge, so it never relies on the star or the colour alone. Shown when `isTop` is true: on the product card's picture, next to the name on the product page, and under the name on the staff Items table |
 | `src/components/product/product-gallery/` | The chosen picture at full size (`url`, `object-contain`, whole rather than cropped), and thumbnail buttons (`aria-pressed`, a frame on the chosen one) when there are two or more. No pictures → `ProductImage`'s placeholder |
 | `src/components/product/product-purchase/` | `QuantityStepper` (1 to `min(available, 99) - inCart`) and `AddToCartButton` with that quantity, reset to 1 after an add. When the cart already holds all that's left (or 99), says so with a "View cart" link instead |
 | `src/shared/cart/add-to-cart-copy.ts` | The add-to-cart wording, next to the cart line copy (guide 7.1) |
@@ -504,6 +505,7 @@ Table product_images {
 ```dbml
 Table products {
   description varchar(2000) [not null, default: '', note: 'New. Plain text, line breaks allowed']
+  is_top boolean [not null, default: false, note: 'Added 2026-11-22. A top item, shown with a "Top" badge']
 
   indexes {
     `lower(name)` [unique, name: 'products_name_lower_key', note: 'New. One item per name, ignoring case']
@@ -512,6 +514,8 @@ Table products {
   }
 }
 ```
+
+`is_top` came later, in its own migration (`…-add-is-top-to-products.js`). Every existing row gets `false` from the default, then one `UPDATE` marks "Ros test item" as the first top item (matched on `lower(name)`, so it uses the unique index; a database without that item updates nothing). Since 2026-11-24 it's set by the worker's `pick-top-item` job, daily at 00:00 Kyiv time, and `products_one_top_idx` (a partial unique index) allows at most one top item (`CRON_DFA.md`). There's still no API to change it.
 
 The other columns, and every `CHECK` from CART_DFA section 6, are unchanged. The unique index would fail on existing duplicate names: the demo seeder has none, and `npm run db:reset` rebuilds a local database.
 
@@ -533,6 +537,7 @@ Base path `/api/v1`. Same conventions as `AUTH_DFA.md` section 7: one error shap
   "name": "Desk lamp",
   "priceCents": 6000,
   "status": "active",
+  "isTop": false,
   "available": 1,
   "image": {
     "url": "http://localhost:8000/uploads/products/0d6c…e1.webp",
@@ -544,7 +549,7 @@ Base path `/api/v1`. Same conventions as `AUTH_DFA.md` section 7: one error shap
 }
 ```
 
-`image` is the cover, or `null`. No `onHand` or `reserved`.
+`image` is the cover, or `null`. `isTop` marks a top item, which `fe` shows with a star and the word "Top" (never the star alone). No `onHand` or `reserved`.
 
 **Staff product:** the public fields plus `description`, `onHand`, `reserved`, `imageCount` and `updatedAt`. The list carries the cover in `image`. The create response carries every picture in `images` (in order, each with its `id`).
 
@@ -593,6 +598,7 @@ The file name in the message comes from the upload and is shown by React, which 
 ### Changed
 
 - `GET /cart`: each line's `imageUrl` is now the cover's thumbnail URL (absolute) instead of always `null`. The CART_DFA example used a relative path, and absolute is what `fe` needs from another origin.
+- `GET /products`, `GET /products/:id` and `GET /staff/products` (2026-11-22): every product carries `isTop` (boolean). Added after this DFA was built, with the `is_top` column in section 6.
 
 ### Removed
 

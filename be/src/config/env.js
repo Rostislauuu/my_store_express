@@ -82,6 +82,15 @@ const env = {
     sweepMs: int(process.env.RESERVATION_SWEEP_MS, isTest ? 0 : 60_000),
   },
 
+  cron: {
+    // The worker schedules nothing when false (tests, or a worker kept for `npm run job`).
+    enabled: bool(process.env.CRON_ENABLED, !isTest),
+    // Every job runs in this IANA zone (CRON_DFA, decided 2026-11-24).
+    timeZone: str(process.env.STORE_TIMEZONE, "Europe/Kyiv"),
+    // Six fields, seconds first. Daily at 00:00 store time.
+    pickTopItem: str(process.env.CRON_PICK_TOP_ITEM, "0 0 0 * * *"),
+  },
+
   uploads: {
     // Where product pictures are written (ITEMS_DFA). A relative path resolves from be/.
     dir: path.resolve(BE_DIR, str(process.env.UPLOADS_DIR, "uploads")),

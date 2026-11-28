@@ -17,9 +17,11 @@ Requires Node 22.12 or newer. If `node -v` is older, prefix commands with `PATH=
 Run from the repo root:
 
 ```bash
-npm run dev       # be and fe together on the host (concurrently); the usual way to work
+npm run dev       # be, worker and fe together on the host (concurrently); the usual way to work
 npm run dev:fe    # front end only, http://localhost:3000 (strict port, fails if taken)
 npm run dev:be    # be only, http://localhost:8000, restarts on change, loads the root .env
+npm run dev:worker  # the worker only (scheduled jobs, CRON_DFA); CRON_ENABLED=false schedules nothing
+npm run job -- pick-top-item  # run one worker job now, logged in job_runs like a scheduled run
 npm run build     # fe: type-checks with tsc -b, then builds
 npm run lint      # oxlint in every workspace
 npm test          # be: Vitest against my_store_test (created and migrated automatically; Docker must be up)
@@ -30,10 +32,10 @@ npm run db:seed        # admin, staff, two customers, and demo products and cart
 npm run db:reset       # undo all, migrate, seed
 npm run openapi:export -w be   # write be/openapi.json from the route JSDoc (no server needed)
 docker compose up -d   # postgres and redis only; started by hand, not by npm run dev
-docker compose --profile api up -d   # also the be container (stop npm run dev first: same port)
+docker compose --profile api up -d   # also the be and worker containers (stop npm run dev first: same port, same jobs)
 ```
 
-- Day-to-day: start Docker yourself (`docker compose up -d`), then `npm run dev`, which runs `be` and `fe` together. The preview launch config (`.claude/launch.json`) has separate `fe` and `be` entries. If Postgres isn't up yet, `be` still starts: database-backed requests answer `503 SERVICE_UNAVAILABLE`, `/health` says `degraded`, and it connects as soon as Postgres is reachable.
+- Day-to-day: start Docker yourself (`docker compose up -d`), then `npm run dev`, which runs `be`, the worker and `fe` together. The worker runs the cron jobs (`.docs/CRON_DFA.md`) in `STORE_TIMEZONE` (Europe/Kyiv); schedules are six-field expressions in `CRON_*` variables, and daily jobs avoid 03:00 to 04:59 Kyiv time (the `cron` package mishandles that window on DST days). The preview launch config (`.claude/launch.json`) has separate `fe` and `be` entries. If Postgres isn't up yet, `be` still starts: database-backed requests answer `503 SERVICE_UNAVAILABLE`, `/health` says `degraded`, and it connects as soon as Postgres is reachable.
 - The API listens on `API_PORT` (falling back to `PORT`), because tools that start both apps set `PORT` for the front end.
 - There's one lockfile, at the root. Add packages with `npm install -w fe <package>` or `-w be`, never from inside a workspace folder.
 - Env: copy `.env.example` to `.env` at the root. Compose and `dev:be` both read it, and `be/.sequelizerc` loads it for the CLI. Nothing reads `process.env` outside `be/src/config/env.js`. The API refuses to start without a 32-byte `JWT_SECRET`.
@@ -92,6 +94,8 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 
 `be/src/` mirrors `fe/src/`. Under it:
 
+- `worker.js` — the second entry point: no HTTP port, runs the scheduled jobs (`jobs/`) with the `cron` package, and waits for running jobs on SIGTERM
+- `jobs/` — one file per job (`{ name, run }`, where `run` calls a module's public function and returns `{ items, details }`), the registry (`index.js`), `runner.js` (a `job_runs` row and a Postgres advisory lock per run), `scheduler.js` and `cli.js` (`npm run job`). Schedules live in `config/cron.js`
 - `server.js` — the only file that calls `listen`. Checks the env, connects to Postgres, starts the email outbox poller, and closes cleanly on SIGTERM
 - `app/` — top-level wiring only: `create-app.js` (the middleware order) and `routes.js` (the `/api/v1` route table). `createApp()` never listens, so tests can use Supertest
 - `config/` — `env.js` (the only reader of `process.env`), `auth.js` (auth constants, rate limits), `database.js` (Sequelize per `NODE_ENV`, also read by sequelize-cli)
@@ -101,7 +105,7 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 - `shared/` — framework-free helpers, like `fe/src/shared`: `app-error`, `logger`, `shared/auth/` (password, tokens, cookies, roles), `shared/email/` (domain check), `shared/stock/` (`evaluateLine()`, the one rule for a cart line's state)
 - `be/db/migrations`, `be/db/seeders` — sequelize-cli files, raw SQL in a transaction
 
-Imports run one way: `server` → `app` → `modules` → `middleware` → `models` and `shared`. A module imports another module only through its `index.js`, with no cycles. Middleware and models never import a module. Files are kebab-case; module files are prefixed with the module name.
+Imports run one way: `server` → `app` → `modules`, and `worker` → `jobs` → `modules` → `middleware` → `models` and `shared`. A module imports another module only through its `index.js`, with no cycles. Middleware and models never import a module. Files are kebab-case; module files are prefixed with the module name.
 
 - API docs: every route in a `*.routes.js` file gets an `@openapi` JSDoc block (path, request, every response code), referencing the shared schemas and error responses in `modules/docs/docs.components.js`. Swagger UI is at `http://localhost:8000/api/docs` (`API_DOCS`, off in production by default). After changing a route, run `npm run openapi:export -w be` and commit `be/openapi.json`, which is `fe`'s contract. Try it out for unsafe methods needs `http://localhost:8000` in `CORS_ORIGINS`, because the CSRF origin check applies to it too.
 - Handlers are thin: `validate(chains)` puts the validated, sanitized input on `req.valid`, and handlers read that, never `req.body` or `req.query` (Express 5 re-parses `req.query` on every read, so sanitizers can't write to it).

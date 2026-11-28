@@ -3,7 +3,7 @@
 // sets the starting stock.
 const { randomUUID } = require("node:crypto");
 
-const { Op, UniqueConstraintError } = require("sequelize");
+const { Op, QueryTypes, UniqueConstraintError } = require("sequelize");
 
 const { catalogConfig } = require("../../config/catalog");
 const { Product, ProductImage, sequelize } = require("../../models");
@@ -187,4 +187,47 @@ async function getAvailability(id) {
   return product;
 }
 
-module.exports = { listProducts, getProduct, getAvailability, createProduct };
+/**
+ * The pick-top-item job (CRON_DFA 1.4): makes a random active, in-stock product the one top
+ * item. The current top item is never picked again, so the badge moves whenever another
+ * product qualifies. Two UPDATEs, not one: Postgres checks products_one_top_idx row by row,
+ * so a single `SET is_top = (id = :chosen)` can see two top rows half-way through. Both run in
+ * one transaction, so other sessions see the old top item or the new one, never two or none.
+ * A transaction-level advisory lock makes concurrent picks queue (the job runner already
+ * prevents that, but the function stays safe on its own).
+ * @returns {Promise<{ items: number, details: object }>} for the job's job_runs row.
+ */
+async function pickTopItem() {
+  return sequelize.transaction(async (transaction) => {
+    const select = (sql) => sequelize.query(sql, { type: QueryTypes.SELECT, transaction });
+    // One pick at a time, until this transaction ends. Locking the current top row isn't
+    // enough: when there's no top item there's no row to lock, and two picks would each set one.
+    await select("SELECT pg_advisory_xact_lock(hashtextextended('catalog:pick-top-item', 0))");
+    const [current] = await select("SELECT id FROM products WHERE is_top");
+    const [chosen] = await select(`
+      SELECT id, name
+      FROM   products
+      WHERE  status = 'active' AND on_hand > reserved AND NOT is_top
+      ORDER  BY random()
+      LIMIT  1
+    `);
+    const previousProductId = current ? Number(current.id) : null;
+    if (!chosen) {
+      return { items: 0, details: { reason: "no_candidate", productId: previousProductId } };
+    }
+
+    const productId = Number(chosen.id);
+    await sequelize.query("UPDATE products SET is_top = false, updated_at = now() WHERE is_top", { transaction });
+    await sequelize.query("UPDATE products SET is_top = true, updated_at = now() WHERE id = :productId", {
+      replacements: { productId },
+      transaction,
+    });
+    await recordAudit("top_item_changed", {
+      metadata: { productId, previousProductId, name: chosen.name },
+      transaction,
+    });
+    return { items: 1, details: { productId, previousProductId, name: chosen.name } };
+  });
+}
+
+module.exports = { listProducts, getProduct, getAvailability, createProduct, pickTopItem };
