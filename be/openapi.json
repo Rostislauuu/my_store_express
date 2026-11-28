@@ -131,6 +131,7 @@
         "required": [
           "status",
           "database",
+          "cache",
           "uptimeSeconds",
           "serverNow"
         ],
@@ -148,6 +149,15 @@
               "up",
               "down"
             ]
+          },
+          "cache": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "disabled"
+            ],
+            "description": "Redis, the catalog cache (REDIS_DFA). Optional: down never makes /health answer 503"
           },
           "uptimeSeconds": {
             "type": "integer",
@@ -859,6 +869,19 @@
         "description": "The token from the email link."
       }
     },
+    "headers": {
+      "XCache": {
+        "description": "Whether this answer came from the Redis catalog cache (REDIS_DFA): HIT, MISS (read from Postgres and stored), or BYPASS (Redis unavailable or the cache turned off). `available` is read from Postgres either way.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "HIT",
+            "MISS",
+            "BYPASS"
+          ]
+        }
+      }
+    },
     "parameters": {
       "ProductStatusFilter": {
         "in": "query",
@@ -1341,11 +1364,11 @@
         "tags": [
           "Health"
         ],
-        "summary": "Liveness and database status",
-        "description": "Public. Used by the compose healthcheck. Answers 503 while Postgres is unreachable.",
+        "summary": "Liveness, database and cache status",
+        "description": "Public. Used by the compose healthcheck. Answers 503 while Postgres is unreachable. The cache is optional, so `cache: down` still answers 200 (REDIS_DFA).",
         "responses": {
           "200": {
-            "description": "The API and Postgres are up.",
+            "description": "The API and Postgres are up. The cache field says whether Redis is.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1364,6 +1387,7 @@
                 "example": {
                   "status": "degraded",
                   "database": "down",
+                  "cache": "up",
                   "uptimeSeconds": 12,
                   "serverNow": "2026-11-14T12:00:00.000Z"
                 }
@@ -1406,6 +1430,11 @@
         "responses": {
           "200": {
             "description": "One page of products.",
+            "headers": {
+              "X-Cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1426,7 +1455,7 @@
           "Catalog"
         ],
         "summary": "One product, for its page",
-        "description": "Public. Any status: a discontinued product still has a page that says so. The\ndescription and every picture in order (the first is the cover, also in `image`).\n`available` is read from Postgres; for a live re-check, use `/availability`.\n",
+        "description": "Public. Any status: a discontinued product still has a page that says so. The\ndescription and every picture in order (the first is the cover, also in `image`).\nServed through the Redis catalog cache, except `available`, which is read from\nPostgres on every request; for a live re-check, use `/availability`.\n",
         "parameters": [
           {
             "in": "path",
@@ -1441,6 +1470,11 @@
         "responses": {
           "200": {
             "description": "The product.",
+            "headers": {
+              "X-Cache": {
+                "$ref": "#/components/headers/XCache"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

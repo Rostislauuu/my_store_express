@@ -57,6 +57,20 @@ const env = {
     poolMax: int(process.env.DB_POOL_MAX, 10),
   },
 
+  redis: {
+    // The catalog cache (REDIS_DFA). Tests point it at database 15 (test/setup.js).
+    url: str(process.env.REDIS_URL, "redis://localhost:6379"),
+    // A slower answer than this and the request reads Postgres instead.
+    commandTimeoutMs: int(process.env.REDIS_COMMAND_TIMEOUT_MS, 200),
+  },
+
+  cache: {
+    // false skips Redis entirely (X-Cache: BYPASS): the "without cache" side of a comparison.
+    enabled: bool(process.env.CACHE_ENABLED, true),
+    // Every catalog entry expires after this, the backstop for a missed invalidation.
+    ttlSeconds: int(process.env.CACHE_TTL_SECONDS, 60),
+  },
+
   auth: {
     // Tests get a fixed secret so they don't depend on .env.
     jwtSecret: str(process.env.JWT_SECRET, isTest ? "test-secret-test-secret-test-secret!" : ""),

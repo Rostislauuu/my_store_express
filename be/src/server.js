@@ -8,6 +8,7 @@ const { sequelize } = require("./models");
 const { startOutboxPoller, stopOutboxPoller } = require("./modules/email");
 const { startSweeper, stopSweeper } = require("./modules/reservations");
 const { logger } = require("./shared/logger");
+const { closeRedis, getRedis } = require("./shared/redis");
 
 // Docker is started by hand, so Postgres may come up after the API. The API starts
 // anyway: requests that need the database answer 503 until it's reachable, /health
@@ -26,6 +27,8 @@ async function reportDatabase() {
 
 async function start() {
   reportDatabase();
+  // The catalog cache (REDIS_DFA). Optional: until Redis answers, the catalog reads Postgres.
+  if (env.cache.enabled) getRedis();
 
   const server = createApp().listen(env.port, (error) => {
     if (error) {
@@ -46,7 +49,7 @@ async function start() {
     stopOutboxPoller();
     stopSweeper();
     server.close(async () => {
-      await sequelize.close();
+      await Promise.all([sequelize.close(), closeRedis()]);
       process.exit(0);
     });
     setTimeout(() => process.exit(1), 10_000).unref();

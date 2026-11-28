@@ -2,6 +2,7 @@
 const { assertCronConfig } = require("../src/config/cron");
 const { runJobCommand } = require("../src/jobs/cli");
 const { sequelize } = require("../src/models");
+const { closeRedis } = require("../src/shared/redis");
 
 async function main() {
   assertCronConfig();
@@ -12,7 +13,7 @@ async function main() {
     console.error(error.message || error);
     code = 1;
   }
-  await sequelize.close();
+  await Promise.all([sequelize.close(), closeRedis()]);
   process.exit(code);
 }
 

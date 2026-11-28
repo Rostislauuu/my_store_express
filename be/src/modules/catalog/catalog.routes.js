@@ -31,6 +31,8 @@ const catalogRouter = Router();
  *     responses:
  *       200:
  *         description: One page of products.
+ *         headers:
+ *           X-Cache: { $ref: "#/components/headers/XCache" }
  *         content:
  *           application/json:
  *             schema: { $ref: "#/components/schemas/ProductPage" }
@@ -47,12 +49,15 @@ catalogRouter.get("/", noStore, validate(rules.listRules), controller.listPublic
  *     description: |
  *       Public. Any status: a discontinued product still has a page that says so. The
  *       description and every picture in order (the first is the cover, also in `image`).
- *       `available` is read from Postgres; for a live re-check, use `/availability`.
+ *       Served through the Redis catalog cache, except `available`, which is read from
+ *       Postgres on every request; for a live re-check, use `/availability`.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
  *     responses:
  *       200:
  *         description: The product.
+ *         headers:
+ *           X-Cache: { $ref: "#/components/headers/XCache" }
  *         content:
  *           application/json:
  *             schema:

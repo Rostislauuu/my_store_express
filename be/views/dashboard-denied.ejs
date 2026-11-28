@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <%- include("partials/head") %>
+  <title>Staff dashboard · my_store</title>
+</head>
+<body>
+  <section class="card">
+    <% if (signedIn) { %>
+      <h2>Staff only</h2>
+      <p>You're signed in, but this page is for staff. Ask an admin for the staff role if you need it.</p>
+      <a class="button" href="<%= storeUrl %>">Back to the store</a>
+    <% } else { %>
+      <h2>Sign in to see the dashboard</h2>
+      <p>You're signed out, or your session expired. Sign in to the store as staff, then reload this page.</p>
+      <a class="button" href="<%= signInUrl %>">Sign in</a>
+    <% } %>
+  </section>
+</body>
+</html>

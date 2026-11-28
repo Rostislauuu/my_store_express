@@ -1,3 +1,5 @@
+const path = require("node:path");
+
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const express = require("express");
@@ -10,6 +12,7 @@ const { requestLogger } = require("../middleware/request-logger");
 const { requireJsonBody } = require("../middleware/require-json-body");
 const { requireTrustedOrigin } = require("../middleware/require-trusted-origin");
 const { createDocsRouter } = require("../modules/docs");
+const { dashboardRouter } = require("../modules/dashboard");
 const { healthRouter } = require("../modules/health");
 
 const { apiRouter } = require("./routes");
@@ -21,6 +24,9 @@ function createApp() {
 
   app.disable("x-powered-by");
   if (env.trustProxy > 0) app.set("trust proxy", env.trustProxy);
+  // EJS renders the staff dashboard (EXP-9), the only HTML page be serves itself.
+  app.set("view engine", "ejs");
+  app.set("views", path.resolve(__dirname, "../../views"));
 
   app.use(requestId);
   app.use(requestLogger);
@@ -53,6 +59,7 @@ function createApp() {
   app.use(requireTrustedOrigin);
 
   app.use(healthRouter);
+  app.use("/staff/dashboard", dashboardRouter);
   if (env.apiDocs) app.use(createDocsRouter());
   app.use("/api/v1", apiRouter);
 

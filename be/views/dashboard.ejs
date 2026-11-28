@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <%- include("partials/head") %>
+  <meta http-equiv="refresh" content="<%= refreshSeconds %>">
+  <title>Staff dashboard · my_store</title>
+</head>
+<body>
+  <header>
+    <h1>my_store · Staff dashboard</h1>
+    <p>
+      Signed in as <%= user.name %> (<%= user.role %>) ·
+      updated <%= time(generatedAt) %>, <%= timeZone %> · refreshes every <%= refreshSeconds %> s
+    </p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section aria-labelledby="cache">
+        <% const cacheBadge = { up: "ok", down: "bad", disabled: "off" }[cache.status]; %>
+        <h2 id="cache">Catalog cache <span class="badge <%= cacheBadge %>">Redis <%= cache.status %></span></h2>
+        <% if (cache.counters.length === 0) { %>
+          <p class="empty">No cached requests counted yet.</p>
+        <% } else { %>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Entries</th><th class="num">Hits</th><th class="num">Misses</th><th class="num">Hit ratio</th></tr></thead>
+              <tbody>
+                <% for (const row of cache.counters) { %>
+                  <tr>
+                    <td><%= row.namespace %></td>
+                    <td class="num"><%= row.hits %></td>
+                    <td class="num"><%= row.misses %></td>
+                    <td class="num"><%= percent(row.hitRatio) %></td>
+                  </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+        <h3>This API process</h3>
+        <dl>
+          <dt>Entry lifetime (TTL)</dt><dd><%= cache.ttlSeconds %> s</dd>
+          <dt>Answered from Postgres, Redis not connected</dt><dd><%= cache.process.bypassed %></dd>
+          <dt>Redis commands failed or timed out</dt><dd><%= cache.process.failures %></dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="redis">
+        <h2 id="redis">Redis</h2>
+        <% if (!cache.redis) { %>
+          <p class="empty"><%= cache.status === "disabled" ? "The cache is turned off (CACHE_ENABLED=false)." : "Redis isn't reachable. The catalog is answered from Postgres." %></p>
+        <% } else { const r = cache.redis; %>
+          <dl>
+            <dt>Version, uptime</dt><dd><%= r.version %>, <%= Math.round(r.uptimeSeconds / 60) %> min</dd>
+            <dt>Memory used</dt><dd><%= r.usedMemory %> of <%= r.maxMemory === "0B" ? "no limit" : r.maxMemory %> (peak <%= r.peakMemory %>)</dd>
+            <dt>Eviction policy</dt><dd><%= r.maxMemoryPolicy %></dd>
+            <dt>Keys in this database</dt><dd><%= r.keys %></dd>
+            <dt>Evicted keys</dt><dd><%= r.evictedKeys %></dd>
+            <dt>Expired keys</dt><dd><%= r.expiredKeys %></dd>
+            <dt>Key lookups found</dt><dd><%= r.keyspaceHits %> of <%= r.keyspaceHits + r.keyspaceMisses %> (<%= percent(r.keyspaceHitRatio) %>)</dd>
+            <dt>Commands per second</dt><dd><%= r.opsPerSecond %></dd>
+            <dt>Connected clients</dt><dd><%= r.connectedClients %></dd>
+          </dl>
+          <p class="empty" style="margin-top: 0.75rem">Key lookups count every key Redis read, including the generation key, so they differ from the catalog's own hit ratio.</p>
+        <% } %>
+      </section>
+    </div>
+
+    <section aria-labelledby="sales">
+      <h2 id="sales">Sales</h2>
+      <div class="stats">
+        <div><span>Bought, last 7 days</span><b class="big"><%= money(revenue.cents7d) %></b> in <%= revenue.orders7d %> orders</div>
+        <div><span>Bought, all time</span><b class="big"><%= money(revenue.cents) %></b> in <%= revenue.orders %> orders</div>
+      </div>
+      <% if (revenue.days.length > 0) { %>
+        <h3>Per day, store time</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Day</th><th class="num">Orders</th><th class="num">Revenue</th></tr></thead>
+            <tbody>
+              <% for (const day of revenue.days) { %>
+                <tr><td><%= day.day %></td><td class="num"><%= day.orders %></td><td class="num"><%= money(day.cents) %></td></tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+
+    <div class="grid">
+      <section aria-labelledby="low">
+        <h2 id="low">Low stock <span class="badge">active, <%= stock.lowStockAt %> or fewer left</span></h2>
+        <% if (stock.low.length === 0) { %>
+          <p class="empty">Every active product has more than <%= stock.lowStockAt %> left.</p>
+        <% } else { %>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Product</th><th class="num">On hand</th><th class="num">Held</th><th class="num">Left</th></tr></thead>
+              <tbody>
+                <% for (const p of stock.low) { %>
+                  <tr>
+                    <td class="wrap"><%= p.name %><% if (p.available === 0) { %> <span class="badge bad">sold out</span><% } %></td>
+                    <td class="num"><%= p.on_hand %></td>
+                    <td class="num"><%= p.reserved %></td>
+                    <td class="num"><%= p.available %></td>
+                  </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </section>
+
+      <section aria-labelledby="held">
+        <h2 id="held">Held in checkouts now</h2>
+        <% if (stock.held.length === 0) { %>
+          <p class="empty">No live checkout holds.</p>
+        <% } else { %>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Product</th><th class="num">Units</th><th class="num">Checkouts</th></tr></thead>
+              <tbody>
+                <% for (const p of stock.held) { %>
+                  <tr><td class="wrap"><%= p.name %></td><td class="num"><%= p.units %></td><td class="num"><%= p.holds %></td></tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </section>
+
+      <section aria-labelledby="discontinued">
+        <h2 id="discontinued">Discontinued, still in carts</h2>
+        <% if (stock.discontinued.length === 0) { %>
+          <p class="empty">No cart holds a discontinued product.</p>
+        <% } else { %>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Product</th><th class="num">Carts</th><th class="num">Units</th></tr></thead>
+              <tbody>
+                <% for (const p of stock.discontinued) { %>
+                  <tr><td class="wrap"><%= p.name %></td><td class="num"><%= p.carts %></td><td class="num"><%= p.units %></td></tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </section>
+    </div>
+
+    <section aria-labelledby="jobs">
+      <h2 id="jobs">Scheduled jobs <span class="badge">last 7 days</span></h2>
+      <% if (jobs.summary.length === 0) { %>
+        <p class="empty">No job has run in the last 7 days. The worker starts with <code>npm run dev</code>.</p>
+      <% } else { %>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Job</th><th class="num">Runs</th><th class="num">Failed</th><th class="num">Skipped</th><th class="num">Average</th><th class="num">Longest</th><th>Last started</th></tr></thead>
+            <tbody>
+              <% for (const j of jobs.summary) { %>
+                <tr>
+                  <td><%= j.job %></td>
+                  <td class="num"><%= j.runs %></td>
+                  <td class="num"><%= j.failed %><% if (j.failed > 0) { %> <span class="badge bad">failures</span><% } %></td>
+                  <td class="num"><%= j.skipped %></td>
+                  <td class="num"><%= ms(j.avg_ms) %></td>
+                  <td class="num"><%= ms(j.max_ms) %></td>
+                  <td><%= time(j.last_started_at) %></td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+      <h3>Latest runs</h3>
+      <% if (jobs.recent.length === 0) { %>
+        <p class="empty">No runs recorded.</p>
+      <% } else { %>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Started</th><th>Job</th><th>Trigger</th><th>Status</th><th class="num">Duration</th><th class="num">Items</th><th>Error</th></tr></thead>
+            <tbody>
+              <% for (const run of jobs.recent) { %>
+                <% const runBadge = { succeeded: "ok", failed: "bad", skipped: "off" }[run.status] ?? ""; %>
+                <tr>
+                  <td><%= time(run.started_at) %></td>
+                  <td><%= run.job %></td>
+                  <td><%= run.trigger %></td>
+                  <td><span class="badge <%= runBadge %>"><%= run.status %></span></td>
+                  <td class="num"><%= ms(run.duration_ms) %></td>
+                  <td class="num"><%= run.items ?? "–" %></td>
+                  <td class="wrap"><%= run.error ?? "" %></td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+  </main>
+</body>
+</html>

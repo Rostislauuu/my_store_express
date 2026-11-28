@@ -22,6 +22,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # A pure cache (REDIS_DFA): 64 MB, least recently used keys evicted first, nothing saved to
+    # disk, so a restart starts empty. `npm run redis:demo -w be` shrinks it for a minute.
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
     healthcheck:
@@ -60,8 +63,11 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
       DB_NAME: ${POSTGRES_DB:-my_store}
       UPLOADS_PUBLIC_URL: ${UPLOADS_PUBLIC_URL:-http://localhost:8000/uploads}
-      # Not read yet. The cache (M6) will use it.
+      # The catalog cache (REDIS_DFA). Optional: the API and worker run without it.
       REDIS_URL: redis://redis:6379
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
+      REDIS_COMMAND_TIMEOUT_MS: ${REDIS_COMMAND_TIMEOUT_MS:-200}
       # Read by the worker only (CRON_DFA).
       CRON_ENABLED: ${CRON_ENABLED:-true}
       STORE_TIMEZONE: ${STORE_TIMEZONE:-Europe/Kyiv}
@@ -71,6 +77,7 @@ services:
     volumes:
       - ./be/src:/app/be/src
       - ./be/db:/app/be/db
+      - ./be/views:/app/be/views
       # Product pictures survive a rebuild of the container (ITEMS_DFA).
       - uploads:/app/be/uploads
     depends_on:
@@ -99,6 +106,9 @@ services:
       - ./be/src:/app/be/src
     depends_on:
       postgres:
+        condition: service_healthy
+      # pick-top-item invalidates the catalog cache.
+      redis:
         condition: service_healthy
     stop_grace_period: 30s
 

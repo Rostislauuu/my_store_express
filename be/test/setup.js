@@ -23,6 +23,10 @@ Object.assign(process.env, {
   RESERVATION_SWEEP_MS: "0",
   REQUIRE_VERIFIED_EMAIL: "false",
   EMAIL_DOMAIN_CHECK: "false",
+  // The catalog cache runs in every test, on its own database, flushed with the tables
+  // (helpers/db.js), so the dev cache in database 0 is never touched.
+  REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://localhost:6379/15",
+  CACHE_ENABLED: "true",
   // Pictures from upload tests go to a fresh folder per file, removed afterwards.
   UPLOADS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "my-store-uploads-")),
 });
@@ -36,6 +40,6 @@ if (process.env.TEST_LOGS !== "1") {
 
 // Registered here, so it runs after every hook of the file that follows.
 afterAll(async () => {
-  await require("../src/models").sequelize.close();
+  await Promise.all([require("../src/models").sequelize.close(), require("../src/shared/redis").closeRedis()]);
   fs.rmSync(process.env.UPLOADS_DIR, { recursive: true, force: true });
 });

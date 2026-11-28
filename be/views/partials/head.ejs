@@ -1,0 +1,71 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+  /* The same light palette as fe (src/index.css). Inline, because Helmet's CSP allows inline
+     styles and no scripts, and this page needs none. */
+  :root {
+    --background: oklch(0.988 0.006 285);
+    --foreground: oklch(0.24 0.03 285);
+    --card: oklch(1 0 0);
+    --primary: oklch(0.82 0.085 285);
+    --primary-foreground: oklch(0.25 0.06 285);
+    --secondary: oklch(0.955 0.035 170);
+    --secondary-foreground: oklch(0.3 0.05 170);
+    --muted: oklch(0.965 0.012 285);
+    --muted-foreground: oklch(0.5 0.03 285);
+    --accent: oklch(0.955 0.03 60);
+    --accent-foreground: oklch(0.33 0.05 50);
+    --warn: oklch(0.94 0.05 25);
+    --warn-foreground: oklch(0.4 0.12 25);
+    --border: oklch(0.92 0.02 285);
+    --radius: 0.75rem;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; justify-content: space-between;
+    padding: 1rem 1.25rem; background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 0; color: var(--muted-foreground); font-size: 0.875rem; }
+  main { max-width: 72rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 1.25rem; }
+  .grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 1rem 1.25rem; min-width: 0;
+  }
+  h2 { margin: 0 0 0.75rem; font-size: 1rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  h3 { margin: 1rem 0 0.5rem; font-size: 0.9rem; color: var(--muted-foreground); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted-foreground); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; margin: 0; font-size: 0.875rem; }
+  dt { color: var(--muted-foreground); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-block; padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+    background: var(--muted); color: var(--foreground);
+  }
+  .badge.ok { background: var(--secondary); color: var(--secondary-foreground); }
+  .badge.off { background: var(--accent); color: var(--accent-foreground); }
+  .badge.bad { background: var(--warn); color: var(--warn-foreground); }
+  .empty { color: var(--muted-foreground); font-size: 0.875rem; margin: 0; }
+  .big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stats { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+  .stats div span { display: block; color: var(--muted-foreground); font-size: 0.8rem; }
+  .card { max-width: 28rem; margin: 15vh auto; padding: 1.5rem; }
+  a { color: var(--primary-foreground); }
+  .button {
+    display: inline-block; margin-top: 0.75rem; padding: 0.5rem 1rem; border-radius: 0.5rem;
+    background: var(--primary); color: var(--primary-foreground); text-decoration: none; font-weight: 600;
+  }
+</style>

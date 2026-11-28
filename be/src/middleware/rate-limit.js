@@ -6,8 +6,9 @@ const { catalogConfig } = require("../config/catalog");
 const { AppError } = require("../shared/app-error");
 const { normalizeEmail } = require("../shared/auth/normalize-email");
 
-// In-memory store for now: limits are per process. M6 moves them to Redis so they
-// hold across replicas.
+// In-memory store: limits are per process. They stay out of Redis (REDIS_DFA): the cache's
+// Redis evicts least recently used keys, which would reset someone's login attempts. Shared
+// limits for several API replicas need a second Redis with noeviction, and rate-limit-redis.
 
 const byIp = (req) => ipKeyGenerator(req.ip ?? "unknown");
 const byUser = (req) => `user:${req.user.id}`;

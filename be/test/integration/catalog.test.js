@@ -9,6 +9,7 @@ const request = require("supertest");
 
 const { createApp } = require("../../src/app");
 const { env } = require("../../src/config/env");
+const { invalidateCatalog } = require("../../src/modules/catalog");
 const { AuditEvent, Product, ProductImage, sequelize } = require("../../src/models");
 const { logger } = require("../../src/shared/logger");
 const { addLine, createProduct, createUser } = require("../factories");
@@ -352,6 +353,8 @@ describe("Catalog endpoints", () => {
       expect(await sorted("sortingParameter=price&sortingValue=DESC")).to.deep.equal(["Desk lamp", "Poster", "Mug"]);
 
       const twin = await createProduct({ name: "Twin mug", price: 1500 });
+      // A factory inserts like SQL by hand, which doesn't invalidate the cache (REDIS_DFA).
+      await invalidateCatalog();
       expect(Number(twin.id)).to.be.greaterThan(Number(mug.id));
       expect((await sorted("sortingParameter=price&sortingValue=ASC")).slice(0, 2)).to.deep.equal(["Mug", "Twin mug"]);
       expect((await sorted("sortingParameter=price&sortingValue=DESC")).slice(-2)).to.deep.equal(["Twin mug", "Mug"]);

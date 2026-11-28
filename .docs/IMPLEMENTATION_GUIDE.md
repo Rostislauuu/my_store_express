@@ -3,7 +3,7 @@
 **Scope:** practical PDP items only. Theoretical items are listed in [section 12](#12-parked-for-the-theory-file) and left for a separate file.
 **Repo:** monorepo with `fe/` (React) and `be/` (Express). No design mockups exist, so the UI follows the rules in [section 7](#7-front-end).
 **Progress:** tracked in [section 13](#13-progress-tracker), which also explains how to compare the repo against this guide.
-**Prepared:** 2026-11-09. **Last progress check:** 2026-11-20
+**Prepared:** 2026-11-09. **Last progress check:** 2026-11-28
 
 ---
 
@@ -123,10 +123,10 @@ my_store/
 │  │  ├─ server.js  worker.js
 │  │  ├─ app/              # create-app.js and the /api/v1 route table only (like fe/src/app)
 │  │  ├─ config/  middleware/  models/
-│  │  ├─ shared/           # framework-free helpers: errors, logger, shared/auth/, shared/email/ (like fe/src/shared)
+│  │  ├─ shared/           # framework-free helpers: errors, logger, auth/, email/, redis/, cache/ (like fe/src/shared)
 │  │  ├─ jobs/             # one file per job, plus the runner and locking
 │  │  └─ modules/
-│  │     ├─ auth/  admin-users/  audit/  catalog/  cart/  docs/  email/  health/  webhooks/
+│  │     ├─ auth/  admin-users/  audit/  catalog/  cart/  dashboard/  docs/  email/  health/  webhooks/
 │  │     └─ reservations/  # the PoC, with no Express dependency
 │  ├─ coverage/            # npm run coverage writes HTML and lcov.info here (gitignored)
 │  └─ test/                # global-setup.mjs (creates and migrates my_store_test), setup.js (env per file)
@@ -304,7 +304,7 @@ There are no mockups, so these rules stand in for them:
 | `/orders/:reservationId` | Customer | Confirmation | `GET /reservations/:id` |
 | `/staff/products` | Staff | "Items", from the profile dropdown: table with the same filters, and a modal to create an item with pictures ([`ITEMS_DFA.md`](ITEMS_DFA.md)). Editing price and stock, discontinuing and managing pictures come in the next DFA | `GET` and `POST /staff/products` |
 
-The EJS dashboard from the Express card stays separate and is served by `be`. It's for operations data: job runs, cache stats and low stock.
+The EJS dashboard from the Express card stays separate and is served by `be` at `/staff/dashboard` (built 2026-11-28, REDIS_DFA). It's for operations data: cache and Redis stats, job runs, low stock, units held, sales, and discontinued items still in carts.
 
 ### 7.4 Cart line states
 
@@ -379,23 +379,24 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | **F3** Staff UI + end-to-end | 8 | Staff products page with image upload, Playwright race spec, `fe` Docker image | Situations 3 and 4 can be triggered live from the staff page |
 | **M9** Hardening | 9 | Close coverage gaps, performance pass, thin CI for both workspaces, review rehearsal | Section 10 demo runs from a clean clone |
 
-**Where it stands (2026-11-24).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. On 2026-11-22 PostgreSQL basics was checked against the app's own code (86%), and the Docker card's run-and-access steps were shown on `my_store`. On 2026-11-24 the Cron Jobs card was built around one job, `pick-top-item` (`CRON_DFA.md`). The PDP cards stand at 68% done (86 of 127, section 13.1). The table still sets which milestone each row belongs to, but what's left now is:
+**Where it stands (2026-11-28).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. On 2026-11-22 PostgreSQL basics was checked against the app's own code, and the Docker card's run-and-access steps were shown on `my_store`. On 2026-11-24 the Cron Jobs card was built around one job, `pick-top-item` (`CRON_DFA.md`). On 2026-11-28 M6 was built: the Redis catalog cache, measured before and after, and the EJS staff dashboard (`REDIS_DFA.md`), which also closed EXP-9 and PG-5. The PDP cards stand at 76% done (96 of 127, section 13.1). The table still sets which milestone each row belongs to, but what's left now is:
 
 | Milestone | State | Open |
 |---|---|---|
 | M0 | Code done | DOCK-2 (`docker run hello-world`) and the Git clone in DOCK-3. DOCK-4 and DOCK-5 are shown on `my_store` |
-| M1 | Done except aggregates | Every item is judged by what the app itself uses. PG-5 is partial: the app uses `count` only, so it needs a feature with `SUM`/`GROUP BY` (EXP-9's staff dashboard fits) |
-| M2 | Mostly done | EJS dashboard (EXP-9), debugging notes (SET-9, EXP-10, SEQ-17), a stored-column getter (SEQ-12), a backfill and a column rename (SEQ-19). Catalog *editing* (price, stock, discontinue, pictures) moved to the next items DFA |
+| M1 | Done | Every item is judged by what the app itself uses. PG-5 closed by the staff dashboard's reports (`SUM`, `GROUP BY`, `HAVING`) |
+| M2 | Mostly done | Debugging notes (SET-9, EXP-10, SEQ-17), a stored-column getter (SEQ-12), a backfill and a column rename (SEQ-19). Catalog *editing* (price, stock, discontinue, pictures) moved to the next items DFA |
 | F1 | Done except the typed client | FE-2: `openapi-typescript` and the generated types on each call |
 | M3 | Done except reading | Vitest, Supertest, Faker factories, the test database, coverage with its gate, and tests for every endpoint. Left: the reading items TEST-1, TEST-4.1 and TEST-7.1 (theory file). The coverage card's M9 rows (COV-4, 8, 9, 10) were done early, in the same pass. CI uploading LCOV is still M9 |
 | M4 | Drafted | Rendered C4 images and a backend colleague's review. M5 code exists already, so the review now checks the design against the built code |
 | M5 | Done except one call site | CART-9.4 needs the staff discontinue action, which belongs to the next items DFA. SEQ-9 needs the "before" N+1 version, SEQ-22 the pool exhaustion notes |
 | F2 | Built, untested | Component tests for FE-6 and FE-7, which need Vitest, React Testing Library and MSW in `fe` |
-| M7 | Started | Built: the worker, `job_runs`, overlap protection, DST tests and `pick-top-item` (`CRON_DFA.md`). Left: moving the sweep and the outbox poll from the API into jobs, and `auth-cleanup` |
-| M6, M8 | Not started | Partial rows exist only where earlier work already covers part (MAIL-2, MAIL-4, MAIL-6) |
+| M7 | Started | Built: the worker, `job_runs`, overlap protection, DST tests, `pick-top-item` (`CRON_DFA.md`), its cache invalidation and the dashboard's job tables (`REDIS_DFA.md`). Left: moving the sweep and the outbox poll from the API into jobs, and `auth-cleanup` |
+| M6 | Done except a screenshot | Built and measured (`REDIS_DFA.md`, `REDIS-2/3/4/7.md`). Left: `REDIS-9.png`, the dashboard under load. Rate limits stay in memory (REDIS_DFA question 1). Optional, not on the card: shave a hit (product-page reads in parallel, about 1 ms; raw SQL for stock, about 0.2 ms; `REDIS-3.md`) |
+| M8 | Not started | Partial rows exist only where earlier work already covers part (MAIL-2, MAIL-4, MAIL-6) |
 | F3 | Started | Items page with create and upload exists. Missing: editing (FE-9), Playwright (FE-10), the `fe` image (FE-11) |
 
-**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then the M4 review, then M6, M7, M8 as planned.
+**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then the M4 review, the rest of M7 (the sweep and outbox jobs, `auth-cleanup`), and M8. The edit DFA's writes must call `transaction.afterCommit(invalidateCatalog)`, like `createProduct` (REDIS_DFA).
 
 **Auth is larger than the hours above assumed.** `AUTH_DFA.md` splits it into stage A (core, inside M2 and F1, roughly +8 hours) and stage B (email flows, inside M8, roughly +8 hours). Adjust after stage A, like the other estimates.
 
@@ -422,7 +423,7 @@ The cart needs no other job: situation 4's emails are queued by the discontinue 
 
 ### 8.2 Rule for M6
 
-Redis caches catalog data only. The cart view and reservation always read PostgreSQL, because a cached stock count can't be allowed to influence who gets the last unit.
+Built 2026-11-28 (`REDIS_DFA.md`). Redis caches catalog data only. The cart view and reservation always read PostgreSQL, because a cached stock count can't be allowed to influence who gets the last unit.
 
 ---
 
@@ -551,10 +552,10 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
-| REDIS-1 | Use for caching | Cache-aside on product list and detail | `lib/cache` | M6 |
+| REDIS-1 | Use for caching | Cache-aside on product list and detail, stock merged in from Postgres | `shared/cache`, `catalog.public.js` | M6 |
 | REDIS-2 | In-memory operation | Latency comparison, Postgres versus Redis | Numbers | M6 |
 | REDIS-3 | Performance gain | Before and after load test (autocannon) | Numbers | M6 |
-| REDIS-4 | Eviction | `allkeys-lru`, small `maxmemory`, observe `evicted_keys` | `INFO stats` | M6 |
+| REDIS-4 | Eviction | `allkeys-lru` at 64 MB; the demo shrinks `maxmemory` for a minute and observes `evicted_keys` | `REDIS-4.md` | M6 |
 | REDIS-5 | Hit and miss | Counters on the dashboard | Dashboard | M6 |
 | REDIS-6 | Consistency with DB | Invalidate after commit, TTL as backstop, stale-read test | Test | M6 |
 | REDIS-7 | Full or out of memory | Fill the cache and confirm the app keeps working | Notes | M6 |
@@ -685,19 +686,19 @@ To compare your work against the guide, ask: **"Run the PDP progress check from 
 |---|---|---|---|---|---|---|---|
 | [Code coverage](#139-code-coverage) | 11 | 10 | 10 | 0 | 0 | 100% | M3, M9 |
 | [Cron Jobs](#1312-cron-jobs) | 1 | 7 | 7 | 0 | 0 | 100% | M7 |
+| [PostgreSQL basics](#136-postgresql-basics) | 9 | 7 | 7 | 0 | 0 | 100% | M1 |
 | [Setup express.js project](#134-setup-expressjs-project) | 15 | 10 | 9 | 0 | 1 | 90% | M0, M2, M3 |
-| [PostgreSQL basics](#136-postgresql-basics) | 9 | 7 | 6 | 1 | 0 | 86% | M1 |
+| [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 8 | 1 | 0 | 89% | M6 |
+| [Express.js basics](#135-expressjs-basics) | 14 | 10 | 8 | 1 | 1 | 80% | M2, M7, M8 |
 | [Sequelize ORM](#137-sequelize-orm) | 10 | 24 | 18 | 5 | 1 | 75% | M2, M5, M9 |
 | [Shopping Cart with Stock Awareness](#1310-shopping-cart-with-stock-awareness) | n/a | 20 | 15 | 2 | 3 | 75% | M4, M5, M9 |
 | [Testing basics](#138-testing-basics) | 12 | 15 | 11 | 0 | 4 | 73% | M3, M7, M8 |
-| [Express.js basics](#135-expressjs-basics) | 14 | 10 | 7 | 1 | 2 | 70% | M2, M7, M8 |
 | [Boot up project in Docker](#133-boot-up-project-in-docker) | 13 | 5 + 1 extra | 3 | 2 | 1 | 50% | M0, M9 |
-| [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 0 | 0 | 9 | 0% | M6 |
 | [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 0 | 3 | 6 | 0% | M8 |
-| **All PDP cards** | | **127** | **86** | **14** | **27** | **68%** | |
+| **All PDP cards** | | **127** | **96** | **14** | **17** | **76%** | |
 | [Front end](#1314-front-end-not-a-pdp-card) (not a PDP card) | n/a | 16 | 5 | 9 | 2 | 31% | M0, F1, F2, F3 |
 
-**% done** counts ✅ items only, so partial ones add nothing. Rows are sorted by it. Cards at 70% or more count as finished for the PDP. Below that bar (2026-11-24): Docker 50% (DOCK-2 and the Git clone in DOCK-3 take it to 83%), and Redis and Sendgrid/Mailjet at 0%. The front end is listed for completeness and isn't in the PDP total.
+**% done** counts ✅ items only, so partial ones add nothing. Rows are sorted by it. Cards at 70% or more count as finished for the PDP. Below that bar (2026-11-28): Docker 50% (DOCK-2 and the Git clone in DOCK-3 take it to 83%), and Sendgrid/Mailjet at 0%. The front end is listed for completeness and isn't in the PDP total.
 
 Auth (stage A of `AUTH_DFA.md` and the email outbox) is built, but it isn't a card of its own here. It counts only where it satisfies a card item above, and the notes say where.
 
@@ -736,7 +737,7 @@ Card 15. You should be able to:
 | SET-5 | create controller functions and connect them to routes | ✅ done | M2 | Routes → controllers → services in `auth` and `admin-users` |
 | SET-6 | configure and use global middlewares | ✅ done | M2 | `requestId`, `requestLogger`, `helmet`, `cors` and the CSRF checks in `app/create-app.js` |
 | SET-7 | parse JSON request bodies and handle request validation basics | ✅ done | M2 | `express.json({ limit: "100kb" })`, `validate()` with `middleware/fields.js`; malformed JSON answers `400 INVALID_JSON` |
-| SET-8 | run and test the application locally | ✅ done | M0, M3 | `npm run dev` runs both apps; `npm test` runs the Vitest suites against `my_store_test` (224 passing on 2026-11-20), `npm run coverage` adds the coverage gate |
+| SET-8 | run and test the application locally | ✅ done | M0, M3 | `npm run dev` runs both apps; `npm test` runs the Vitest suites against `my_store_test` (292 passing in 20 files on 2026-11-28), `npm run coverage` adds the coverage gate |
 | SET-9 | debug common routing and middleware issues | ⬜ todo | M2 | A learning item the code can't show. Reproduce a routing or middleware bug and its fix. Evidence: `SET-9.md` |
 | SET-10 | configure basic API documentation using Swagger | ✅ done | M2 | swagger-jsdoc reads the `@openapi` block above each route; Swagger UI at `/api/docs`, raw document at `/api/openapi.json` (`modules/docs/`, off in production unless `API_DOCS=true`). `npm run openapi:export -w be` writes `be/openapi.json`. Every route has its block, catalog and cart included; `be/openapi.json` re-exported on 2026-11-15 |
 
@@ -754,7 +755,7 @@ Card 14. You should be able to:
 | EXP-6 | configure CORS using the cors package | ✅ done | M2, F1 | `cors` with the `CORS_ORIGINS` allowlist and `credentials: true`; `fe` calls it from port 3000 |
 | EXP-7 | upload and process files using libraries like multer | ✅ done | M2 | `POST /staff/products`: multer in memory with count and size limits, magic-byte check, `sharp` re-encode to WebP at two sizes with metadata dropped (`middleware/multipart.js`, `shared/images/`, ITEMS_DFA). `test/unit/images.test.js`, `test/integration/catalog.test.js` |
 | EXP-8 | serve static files in an Express.js application | ✅ done | M2 | `/uploads` through `express.static`, year-long immutable cache, `Cross-Origin-Resource-Policy: same-site` so `fe` can show pictures (`create-app.js`). Tested in `catalog.test.js` |
-| EXP-9 | configure and use template engines | ⬜ todo | M2, M7 | EJS staff dashboard: stock, job runs, cache stats |
+| EXP-9 | configure and use template engines | ✅ done | M2, M7 | EJS (`app.set("view engine", "ejs")`, `be/views/`): the staff dashboard at `/staff/dashboard` (`modules/dashboard/`), with a partial for the shared head, escaped output, a 15-second refresh and no scripts, so Helmet's CSP is unchanged. A signed-out browser gets a sign-in page (`401`), a customer a staff-only page (`403`). Shows cache and Redis stats, job runs, stock and sales. Tested in `test/integration/dashboard.test.js` |
 | EXP-10 | debug common middleware and request processing issues | ⬜ todo | M2 | A learning item the code can't show. Evidence: `EXP-10.md` |
 
 ### 13.6 PostgreSQL basics
@@ -767,7 +768,7 @@ Card 9. Should know:
 | PG-2 | Populating and querying tables | ✅ done | M1 | Inserting: `INSERT … ON CONFLICT DO NOTHING` (`Cart.lockForUser`), `INSERT … RETURNING` (checkout's reservation), `bulkCreate` (reservation items), the seeders. Querying: the products list (filters, a created-date range, sorting with an id tie-break, `LIMIT`/`OFFSET` plus a count, `catalog.service.js`), the admin user search (`ILIKE` with `%` and `_` escaped, `admin-users.service.js`), and raw `SELECT`s that compare with the database clock (`expires_at > now() AS live`) |
 | PG-3 | Table joins | ✅ done | M1 | Joins written through Sequelize `include`, checked by query-count tests: the products list `LEFT JOIN`s the cover, with the scope in the `ON` clause so there's one row per product (`catalog.service.js`); the cart view (cart → lines → products); order lines (reservation → items → product); and the card's exact case, carts with products and users, in `notifyDiscontinued` (`cart.service.js`: lines → cart → user, plus product). Plus a correlated subquery for `imageCount`. No hand-written `JOIN` in app code |
 | PG-4 | Foreign keys | ✅ done | M1 | 12 foreign keys in the migrations. `CASCADE`: sessions, auth tokens, carts, cart lines, product images, reservation items. `RESTRICT`: `cart_items.product_id` and `reservation_items.product_id` (items are discontinued, never deleted), and `reservations.user_id`, which is why account deletion anonymizes the user instead of deleting the row (`auth.service.js`). `SET NULL`: `audit_events`, `email_outbox`. Tested: deleting an account deletes the cart, and its lines cascade (`checkout.test.js`). Not tested: a `RESTRICT` refusal, since no code path deletes a product |
-| PG-5 | Aggregate functions | 🟡 partial | M1 | The app uses `count` only: `findAndCountAll` for list totals, `CartItem.count` for the 50-line cap, a correlated `count(*)` for `imageCount`. Cart totals are summed in JavaScript (`cart.serializer.js`). Missing: a feature that needs `SUM`/`GROUP BY`/`HAVING`, such as units held per product, revenue, or carts per discontinued item, for example on the EJS staff dashboard (EXP-9). |
+| PG-5 | Aggregate functions | ✅ done | M1 | The staff dashboard's reports in hand-written SQL (`dashboard.service.js`): units held per product (`SUM`, `COUNT(DISTINCT)`, `GROUP BY`), revenue in total and per store day (`SUM(quantity * unit_price)`, `FILTER`, `date_trunc … AT TIME ZONE`), discontinued items still in carts (`LEFT JOIN`, `GROUP BY`, `HAVING COUNT(…) > 0`), and per-job run stats (`AVG`, `MAX`, `COUNT … FILTER`). Each checked against factory-built rows in `dashboard.test.js`. Before this, the app used `count` only (`findAndCountAll`, `CartItem.count`, the correlated `imageCount`) |
 | PG-6 | Updates/deletions | ✅ done | M1 | Relative updates under a row lock (`UPDATE products SET on_hand = on_hand + :n, reserved = reserved + :m`, `changeStock` in `reservations.service.js`); the outbox claim (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING`); status changes (reservations, roles); account anonymization. Deletes: cart lines, carts (lines cascade), sessions and tokens. The "look before you change" habit appears as lock-then-check: `SELECT … FOR UPDATE`, then validate, then `UPDATE` |
 | PG-7 | Transactions | ✅ done | M1 | Every multi-step write runs in `sequelize.transaction` (checkout, cart writes, auth, role changes, item create with pictures). Rows are locked with `FOR UPDATE` in id order (`lockProducts`, `User.lockActiveAdmins`), and claimed with `FOR UPDATE SKIP LOCKED` (sweeper, outbox). A throw rolls back everything. Proven concurrently by `test/race` (50 customers for 10 units; a failing line holds nothing; opposite-order carts don't deadlock; two sweeps release each hold once). |
 
@@ -813,7 +814,7 @@ Card 12. Tag each test with its ID (see the conventions below).
 | TEST-3.1 | 3. Practice Writing Test Cases — Write test cases for basic JavaScript functions. | ✅ done | M3 | `evaluateLine()` as a decision table (`be/test/unit/evaluate-line.test.js`) |
 | TEST-3.2 | Use assertions in Mocha/Chai or Jest. | ✅ done | M3 | Vitest's `expect`, Chai style, throughout `be/test` |
 | TEST-4.1 | 4. Understand Mocking and Stubbing — Learn about mocking with libraries like Sinon.js. | ⬜ todo | M3 | A reading item (Sinon's ideas carry over to `vi`); practised through TEST-4.2 |
-| TEST-4.2 | Practice replacing real dependencies with mocks or stubs. | ✅ done | M3, M7 | DNS resolver stubbed on `Resolver.prototype` (`test/unit/email-domain.test.js`), a stub email transport and Postgres outages (`ConnectionError`) for the outbox and sweeper (`test/integration/background-jobs.test.js`), `vi.spyOn` on models for `500`/`503` (`security.test.js`). Fake timers: `Date` for refresh-token grace, sliding and absolute expiry (`auth.test.js`), the DNS cache and email backoff; `setInterval` for the sweeper and outbox poller. M7 adds spies on the Redis cache |
+| TEST-4.2 | Practice replacing real dependencies with mocks or stubs. | ✅ done | M3, M7 | DNS resolver stubbed on `Resolver.prototype` (`test/unit/email-domain.test.js`), a stub email transport and Postgres outages (`ConnectionError`) for the outbox and sweeper (`test/integration/background-jobs.test.js`), `vi.spyOn` on models for `500`/`503` (`security.test.js`). Fake timers: `Date` for refresh-token grace, sliding and absolute expiry (`auth.test.js`), the DNS cache and email backoff; `setInterval` for the sweeper and outbox poller. `vi.spyOn` on the Redis client (a failing read, a refused invalidation) in `catalog-cache.test.js` |
 | TEST-5 | 5. Learn to Test Asynchronous Code — Write tests for asynchronous functions (callbacks, promises, async/await). | ✅ done | M3 | async/await and promises throughout, including `Promise.allSettled` races. Callbacks in `be/test/integration/callback-style.test.js`: Supertest's `.end(callback)`, Express `next()`, multer's callback inside `acceptImages`, each wrapped in a Promise (Vitest has no `done`) |
 | TEST-6.1 | 6. Get Started with Basic API Testing — Learn to use Supertest for testing Express.js routes. | ✅ done | M3 | Supertest on `createApp()`, signed in through a test JWT (`be/test/helpers/api.js`) |
 | TEST-6.2 | Create simple tests for RESTful API endpoints. | ✅ done | M3 | Every endpoint: auth stage A and B (`auth.test.js`, `auth-email-flows.test.js`), `/admin/users` (`admin-users.test.js`), cart, checkout, reservations, catalog, `/health`, following AUTH_DFA section 8 |
@@ -882,7 +883,7 @@ The core feature. *Design the backend for a shopping cart on an e-commerce site.
 |---|---|---|---|---|
 | CART-10 | DFA document following the COAX template (coaxsoft.github.io/coax_dfa). Skip sections that genuinely don't apply, but explain in the document why — don't just omit. | 🟡 partial | M4 | Drafted in `.docs/CART_DFA.md` with all eight sections, plus `cart-c4-context.puml` and `cart-c4-container.puml`. Missing: the rendered C4 images and a backend colleague's review before M5 |
 | CART-11 | Proof-of-concept code — a small runnable implementation of the checkout reservation step: the moment when a cart stops being a wishlist and starts holding actual stock. | ✅ done | M5 | `be/src/modules/reservations/`, run with `npm run test:race` (15 tests) |
-| CART-11.1 | The PoC must demonstrate two customers attempting to reserve the same last unit at the same time — one succeeds, the other gets a clear, specific response. | ✅ done | M5 | Pool of 60, asserted by the suite. Passed 10 runs in a row on 2026-11-15 |
+| CART-11.1 | The PoC must demonstrate two customers attempting to reserve the same last unit at the same time — one succeeds, the other gets a clear, specific response. | ✅ done | M5 | Pool of 60, asserted by the suite. Passed 10 runs in a row on 2026-11-15 and again on 2026-11-28 |
 | CART-11.2 | Include the data layer, the reservation logic, and tests that prove the two-customer race produces the right outcome on both sides. | ✅ done | M5 | Migrations, `reservations.service.js`, the eight tests in section 6, the negative control, and the "Buy" and sweep races (`be/test/race`) |
 
 **13.10.5 What you must defend in review**
@@ -899,15 +900,15 @@ Card 8. The card is tagged Develop but lists only questions, so each question is
 
 | ID | Card item | Status | Stage | Notes |
 |---|---|---|---|---|
-| REDIS-1 | What is Redis, and how is it typically used for caching purposes? | ⬜ todo | M6 | Cache-aside on product list and detail. The Redis container runs, but nothing uses it yet |
-| REDIS-2 | Can you explain how Redis operates as an in-memory data store, and why this makes it a good choice for caching? | ⬜ todo | M6 | Latency, Postgres versus Redis. Evidence: `REDIS-2.md` |
-| REDIS-3 | How does using Redis for caching improve the performance of an application? | ⬜ todo | M6 | Load test before and after (autocannon). Evidence: `REDIS-3.md` |
-| REDIS-4 | How do you handle cache eviction in Redis? What strategies does Redis provide for this? | ⬜ todo | M6 | `allkeys-lru`, small `maxmemory`, `evicted_keys` rising. Evidence: `REDIS-4.md` |
-| REDIS-5 | Can you explain what cache hit and cache miss are, and how these concepts apply when using Redis for caching? | ⬜ todo | M6 | Hit and miss counters on the dashboard |
-| REDIS-6 | How can you ensure data consistency between your primary database and the Redis cache? | ⬜ todo | M6 | Invalidate after commit, TTL as backstop, stale-read test |
-| REDIS-7 | How do you handle situations where the Redis cache becomes full or runs out of memory? | ⬜ todo | M6 | Fill it and show the app still works. Evidence: `REDIS-7.md` |
-| REDIS-8 | Can you discuss some of the potential drawbacks or challenges of using Redis for caching? | ⬜ todo | M6 | Redis down falls back to Postgres (tested); stampede noted |
-| REDIS-9 | How would you monitor the performance of a Redis cache and identify when it's necessary to scale or modify your caching strategy? | ⬜ todo | M6 | `INFO`, hit ratio and memory on the dashboard. Evidence: `REDIS-9.png` |
+| REDIS-1 | What is Redis, and how is it typically used for caching purposes? | ✅ done | M6 | Cache-aside on `GET /products` and `GET /products/:id` (`shared/cache`, `modules/catalog/catalog.public.js`, REDIS_DFA): read Redis, on a miss read Postgres and store with a TTL. Entries hold the public JSON without `available`, which is merged in from Postgres on every hit. `X-Cache: HIT \| MISS \| BYPASS`. `catalog-cache.test.js` |
+| REDIS-2 | Can you explain how Redis operates as an in-memory data store, and why this makes it a good choice for caching? | ✅ done | M6 | `npm run bench:redis -w be`: one page from Redis in 0.95 ms against 3.2 ms from Postgres (22.8 ms for a deep page), with the same 0.7 to 0.8 ms Docker round trip under both. Evidence: `REDIS-2.md` |
+| REDIS-3 | How does using Redis for caching improve the performance of an application? | ✅ done | M6 | `npm run bench -w be` before and after, on demo data and 20,000 products: list hits take about 3.8 ms whatever the page or sort (deep pages were 25.8 ms), and throughput on deep pages went from 106 to 1,028 req/s (p50 443 → 47 ms). The trade-offs too: about 1 ms slower per request on 27 products, and a slower product page for one customer. Why: a hit makes two round trips (Redis, then live stock from Postgres), like the old page-1 read (page, then count), and through Docker Desktop each trip costs 0.75 to 0.9 ms with no work at all; Redis wins only where it skips real query work. Evidence: `REDIS-3.md`, with the per-part breakdown |
+| REDIS-4 | How do you handle cache eviction in Redis? What strategies does Redis provide for this? | ✅ done | M6 | `allkeys-lru` at 64 MB with no persistence (compose). `npm run redis:demo -w be -- eviction` shrank `maxmemory`: 1,662 keys evicted, a cached page evicted and refilled, no request failed. The policies compared. Evidence: `REDIS-4.md` |
+| REDIS-5 | Can you explain what cache hit and cache miss are, and how these concepts apply when using Redis for caching? | ✅ done | M6 | `X-Cache` per response; hit and miss counters per kind in a Redis hash shared by every process, with the hit ratio on the staff dashboard next to Redis's own `keyspace_hits`. Tested (`catalog-cache.test.js`, `dashboard.test.js`) |
+| REDIS-6 | How can you ensure data consistency between your primary database and the Redis cache? | ✅ done | M6 | A generation key incremented in `transaction.afterCommit` (awaited, so staff's response comes after it), which also closes the cache-aside race; a 60 s TTL as the backstop; an increment after every reconnect; stock never cached. Tests: create, pick-top-item, rollback, the race with a delayed load, a missing generation |
+| REDIS-7 | How do you handle situations where the Redis cache becomes full or runs out of memory? | ✅ done | M6 | `npm run redis:demo -w be -- oom` with `noeviction`: writes refused with `OOM`, reads still `HIT` (the read script is `no-writes`), misses answered from Postgres, and the invalidation refused, which is why compose uses `allkeys-lru`. Evidence: `REDIS-7.md` |
+| REDIS-8 | Can you discuss some of the potential drawbacks or challenges of using Redis for caching? | ✅ done | M6 | Redis down → Postgres with `BYPASS`, `/health` `200 cache: down`, the outage logged once, writes still succeed (tested). The stampede: concurrent misses share one load (tested). Noted in REDIS_DFA 1.4: stale reads bounded by the TTL, key-space pollution, cache penetration, extra round trips |
+| REDIS-9 | How would you monitor the performance of a Redis cache and identify when it's necessary to scale or modify your caching strategy? | 🟡 partial | M6 | The staff dashboard shows hit ratios, memory against `maxmemory`, the policy, evicted and expired keys, ops per second and this process's fallbacks (tested in `dashboard.test.js`); REDIS-7.md says what to change when. Missing: the screenshot under load. Evidence: `REDIS-9.png` |
 
 ### 13.12 Cron Jobs
 
@@ -919,7 +920,7 @@ Card 1. The design is in `CRON_DFA.md`, partly built. You should be able to:
 | CRON-2 | schedule recurring tasks using packages like cron or node-cron | ✅ done | M7 | The `cron` package (4.4.0, `CronJob.from`) in `src/jobs/scheduler.js`. One job so far, `pick-top-item`: daily at 00:00 Kyiv time, a random active, in-stock product becomes the one top item (`catalog.pickTopItem`, `pick-top-item.test.js`). The other three jobs of section 8.1 are planned in `CRON_DFA.md` |
 | CRON-3 | configure execution frequency using cron expressions | ✅ done | M7 | Six-field expressions per job in the environment (`CRON_PICK_TOP_ITEM`), plus `STORE_TIMEZONE`; `config/cron.js` validates both when the worker starts and names the bad variable (`cron-config.test.js`) |
 | CRON-4 | start, stop, and test cron jobs locally | ✅ done | M7 | `npm run dev:worker`; `CRON_ENABLED=false` schedules nothing; `npm run job -- <name>` runs one job by hand (exit 0, 1 or 2); SIGTERM stops the ticks and waits up to 25 s for running jobs. Checked by hand on 2026-11-24 and in `worker.test.js` |
-| CRON-5 | log and debug cron job execution | ✅ done | M7 | Every run is a `job_runs` row: trigger, status (`running`, `succeeded`, `skipped`, `failed`), start, finish and duration from the database clock, items, details, and the error message cut to 2,000 characters. Log lines carry the run id. A database outage is logged once (`worker.test.js`) |
+| CRON-5 | log and debug cron job execution | ✅ done | M7 | Every run is a `job_runs` row: trigger, status (`running`, `succeeded`, `skipped`, `failed`), start, finish and duration from the database clock, items, details, and the error message cut to 2,000 characters. Log lines carry the run id. A database outage is logged once (`worker.test.js`). The staff dashboard shows the latest 20 runs and, per job over 7 days, runs, failures, skips and average and longest duration |
 | CRON-6 | prevent simple duplicate or overlapping executions | ✅ done | M7 | `waitForCompletion` skips a tick while the last run is going; a Postgres advisory lock per job makes a second process's run `skipped` (tested with two at once, and with the lock held from another session); `pickTopItem` also queues concurrent calls, and `products_one_top_idx` allows one top item whatever runs. The sweep and outbox keep `FOR UPDATE SKIP LOCKED` |
 | CRON-7 | troubleshoot common scheduling and timezone issues | ✅ done | M7 | `timestamptz` throughout, an explicit zone (`Europe/Kyiv`), and DST tests that compute the package's real next runs across both 2026 change days (`cron-config.test.js`). They found that `cron` 4.4.0 runs a 04:xx job twice on the autumn day and moves 03:00 to 04:00 in spring, so daily jobs avoid 03:00 to 04:59 |
 
@@ -997,7 +998,7 @@ it('[CART-11.1] gives the last unit to exactly one of two customers', async () =
 
 Whoever runs the check, person or Claude, follows these steps in order:
 
-1. Start the stack with `docker compose up -d`. If it can't start, report that, and leave statuses that depend on running code unchanged, marked **not verified**.
+1. Start the stack with `docker compose up -d`: Postgres and Redis, which the tests both need (`my_store_test`, and Redis database 15). If it can't start, report that, and leave statuses that depend on running code unchanged, marked **not verified**. Without Redis most tests still pass on the Postgres fallback, but the cache and dashboard tests fail.
 2. Run whatever exists of `npm run lint`, `npm run build`, `npm test`, `npm run coverage` (it must exit 0: that's the gate), `npm test -w fe` and `npx playwright test` in `fe/`. Run `npm run test:race` 10 times; a race test that passes only some of the time counts as `failing`. **Run the suites one after another, never at the same time:** `npm test` and `npm run test:race` share `my_store_test` and truncate its tables before each test, so overlapping runs fail each other with errors that look like real bugs (foreign key violations, `401` instead of `409`).
 3. Read each row's card item against the code and set its status:
 
@@ -1032,6 +1033,9 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | 2026-11-22 | 509571c | 78 | 26 | 39 | Docker card checked against its screenshot (wording matches). DOCK-4 and DOCK-5 `done` on `my_store`'s own stack, DOCK-3 `partial` (own project, not cloned). `docker compose --profile api up -d` first crashed on a stale API image (`MODULE_NOT_FOUND`, dependencies added since it was built); `--build` fixed it, and all three containers came up healthy. Evidence: DOCK-4, DOCK-5. Left on the card: DOCK-2 (`hello-world`), the Git clone in DOCK-3, and DOCK-6's `fe` image and clean-clone demo |
 | 2026-11-22 | 509571c + uncommitted | 84 | 24 | 35 | PostgreSQL basics checked against the app's own code: PG-1 to PG-4, PG-6 and PG-7 `done` (migrations, services, the race suite), PG-5 `partial` (the app uses `count` only; no feature needs `SUM`/`GROUP BY` yet). PostgreSQL basics 6 of 7. Separate `psql` practice scripts were written, then dropped as redundant, since the app is the evidence. Also added: `products.is_top` (migration with a data fix for "Ros test item", undo and redo checked), `isTop` on every product response, OpenAPI re-exported, ITEMS_DFA sections 4.5, 6 and 7, and a `TopBadge` on the product card, product page and staff table, checked in the browser at desktop and phone width. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm test` 225 passing |
 | 2026-11-24 | 509571c + uncommitted | 91 | 23 | 29 | Cron Jobs built around `pick-top-item` (`CRON_DFA.md`): `worker.js`, the job registry, runner and scheduler (`cron` 4.4.0), `job_runs`, `products_one_top_idx`, `npm run job`, a compose `worker` service. CRON-1 to CRON-7 `done`; Cron Jobs 7 of 7. The DST tests found that `cron` 4.4.0 runs a 04:xx Kyiv job twice on the autumn change day, so `auth-cleanup` moves to 05:30; a test of three picks at once found that locking the current top row doesn't serialize picks when there is none, fixed with an advisory lock. Checked by hand: `npm run job -- pick-top-item` and the worker on a 3-second schedule, stopped with SIGTERM. Lint shows only the two expected shadcn warnings, `npm test` 257 passing, coverage 98.2 / 91.1 / 99.5 / 99.0 (`src/worker.js` excluded like `server.js`) |
+| 2026-11-28 | 98a108e + uncommitted | 101 | 23 | 19 | M6 built (`REDIS_DFA.md`): the Redis catalog cache on `GET /products` and `GET /products/:id` (cache-aside, generation key incremented after commit, stock merged in from Postgres on every hit, one-round-trip Lua read, fail-fast fallback to Postgres), `/health` `cache`, `X-Cache`, and the EJS staff dashboard. Redis for caching 8 of 9 (REDIS-9 waits for its screenshot), EXP-9 and PG-5 `done`. Measured before any code and after, with `npm run bench -w be` on demo data and on 20,000 bench products: list p50 4.3 to 25.8 ms → about 3.8 ms for every page, deep pages under load 106 → 1,028 req/s; REDIS-2, 3, 4, 7 evidence written. The first after-run found two Redis round trips costing about 0.8 ms each through Docker Desktop, so the read became one Lua call. A factory insert in `catalog.test.js` needed `invalidateCatalog()`, as the DFA predicted for SQL by hand. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm run coverage` exits 0 at 98.3 / 91.3 / 99.1 / 99.1 with 292 tests in 20 files, `npm run test:race` passed 10 runs in a row (15 tests each). Not verified: the dashboard in a browser (no staff session in the pane; its HTML is asserted in `dashboard.test.js`), `fe` tests and Playwright (none yet) |
+| 2026-11-28 | 98a108e + uncommitted | 101 | 23 | 19 | Re-check after a latency breakdown of a cache hit. No code changed since the line above, so the suites weren't re-run; the summary was recounted from the rows and matches, and no status changed. `REDIS-3.md` gained "Where a hit's time goes": a hit is 3.4 ms on demo data, of which 0.93 ms is the Redis read, 1.19 ms the live-stock query and 0.36 ms HTTP and Express, while the old uncached read was 2.2 ms. Both paths make two round trips at 0.75 to 0.9 ms each through Docker Desktop, which is why Redis speeds up only queries with real work (price sort, deep pages, load). Step 1 of 13.17 now says the tests need Redis too. Still open on M6: `REDIS-9.png` |
+| 2026-11-28 | 98a108e | 91 | 23 | 29 | Progress check with no code changes since the last line (`98a108e` commits the 2026-11-24 work). No status changed and no row regressed; summary counts recounted from the rows and match. Lint shows only the two expected shadcn warnings, `npm run build` passes (chunk-size warning only), `npm test` 257 passing in 18 files, `npm run coverage` exits 0 at 98.2 / 91.1 / 99.5 / 99.0, `npm run test:race` passed 10 runs in a row (15 tests each). Still open in M7: `release-expired-reservations` and `flush-email-outbox` (the API still starts `startSweeper` and `startOutboxPoller` in `server.js`) and `auth-cleanup`. Not verified: `/health` (API not running), and `fe` tests and Playwright (none exist yet) |
 
 ---
 

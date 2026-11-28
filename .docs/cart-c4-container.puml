@@ -12,7 +12,7 @@ System_Boundary(store, "my_store") {
   Container(be, "be", "Node, Express 5", "REST /api/v1: auth, catalog, cart, reservations. Serves /uploads. Swagger at /api/docs. Sweeps expired holds until M7")
   Container(worker, "worker", "Node, cron package", "pick-top-item (built). release-expired-reservations, flush-email-outbox, auth-cleanup (CRON_DFA, to come). Logs every run in job_runs")
   ContainerDb(db, "PostgreSQL", "postgres:17", "Source of truth: users, products, carts, reservations, email_outbox. Row locks decide who gets stock")
-  ContainerDb(redis, "Redis", "redis:7", "Catalog cache and rate-limit store (M6). Never on the cart or checkout path")
+  ContainerDb(redis, "Redis", "redis:7, allkeys-lru, 64 MB", "Catalog cache: public list and product pages, without stock (REDIS_DFA). Never on the cart or checkout path")
   ContainerDb(uploads, "Uploads volume", "Local disk", "Product pictures, re-encoded WebP. Behind ImageStore, so S3 can replace it")
 }
 
@@ -22,9 +22,10 @@ Rel(customer, fe, "Uses", "HTTPS")
 Rel(staff, fe, "Uses", "HTTPS")
 Rel(fe, be, "Calls", "JSON over HTTPS, cookies, CORS")
 Rel(be, db, "Reads and writes, locks product rows at checkout", "SQL")
-Rel(be, redis, "Catalog cache, rate limits")
+Rel(be, redis, "Catalog cache: read, invalidate after commit")
 Rel(be, uploads, "Writes processed pictures, serves them at /uploads")
 Rel(worker, db, "Picks the top item; will release expired holds and claim outbox rows. Advisory lock per job", "SQL, SKIP LOCKED")
+Rel(worker, redis, "Invalidates the catalog cache after a pick")
 Rel(be, email, "Sends queued email until M7", "API or SMTP")
 Rel(worker, email, "Sends queued email", "API or SMTP")
 

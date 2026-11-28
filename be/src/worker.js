@@ -10,6 +10,7 @@ const { jobs } = require("./jobs");
 const { startScheduler, stopScheduler } = require("./jobs/scheduler");
 const { sequelize } = require("./models");
 const { logger } = require("./shared/logger");
+const { closeRedis, getRedis } = require("./shared/redis");
 
 async function reportDatabase() {
   try {
@@ -25,6 +26,8 @@ async function reportDatabase() {
 
 function start() {
   reportDatabase();
+  // pick-top-item invalidates the catalog cache (REDIS_DFA), so the worker connects too.
+  if (env.cache.enabled) getRedis();
 
   const cronJobs = cronConfig.enabled ? startScheduler(jobs, cronConfig) : [];
   if (!cronConfig.enabled) logger.info("worker: CRON_ENABLED=false, nothing scheduled (npm run job still works)");
@@ -46,7 +49,7 @@ function start() {
       logger.error(`worker: ${error.message}, exiting anyway`);
       code = 1;
     }
-    await sequelize.close();
+    await Promise.all([sequelize.close(), closeRedis()]);
     process.exit(code);
   }
 

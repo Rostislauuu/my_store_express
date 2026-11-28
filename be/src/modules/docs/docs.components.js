@@ -73,10 +73,15 @@ const components = {
     Role: { type: "string", enum: ROLES, example: "customer" },
     Health: {
       type: "object",
-      required: ["status", "database", "uptimeSeconds", "serverNow"],
+      required: ["status", "database", "cache", "uptimeSeconds", "serverNow"],
       properties: {
         status: { type: "string", enum: ["ok", "degraded"] },
         database: { type: "string", enum: ["up", "down"] },
+        cache: {
+          type: "string",
+          enum: ["up", "down", "disabled"],
+          description: "Redis, the catalog cache (REDIS_DFA). Optional: down never makes /health answer 503",
+        },
         uptimeSeconds: { type: "integer", example: 120 },
         serverNow: { type: "string", format: "date-time" },
       },
@@ -391,6 +396,13 @@ const components = {
   },
 
   // Shared by the public and the staff product lists.
+  headers: {
+    XCache: {
+      description:
+        "Whether this answer came from the Redis catalog cache (REDIS_DFA): HIT, MISS (read from Postgres and stored), or BYPASS (Redis unavailable or the cache turned off). `available` is read from Postgres either way.",
+      schema: { type: "string", enum: ["HIT", "MISS", "BYPASS"] },
+    },
+  },
   parameters: {
     ProductStatusFilter: {
       in: "query",

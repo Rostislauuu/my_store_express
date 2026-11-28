@@ -6,7 +6,7 @@
 **Guide references:** section 2 (`cron` package, separate worker), section 8.1 (jobs for M7), section 10.8 (CRON-1 to CRON-7), section 12 (the four "should know" items, answered in the theory file)
 **Depends on:** `CART_DFA.md` (`releaseExpired`, the sweep), `AUTH_DFA.md` 4.6 (the outbox, `flushOutbox`, and what `auth-cleanup` deletes), `ITEMS_DFA.md` (`products.is_top`, `TopBadge`)
 
-**Scope.** The worker, its job runner and scheduler, four jobs, the `job_runs` log, overlap protection, configuration, starting and stopping it locally, and the timezone rules. Moving the two loops that run inside the API today (the reservations sweep and the outbox poll) into the worker. **Not here:** the EJS dashboard that will show `job_runs` (EXP-9), and the Redis cache invalidation the top-item job will need once M6 adds a cache.
+**Scope.** The worker, its job runner and scheduler, four jobs, the `job_runs` log, overlap protection, configuration, starting and stopping it locally, and the timezone rules. Moving the two loops that run inside the API today (the reservations sweep and the outbox poll) into the worker. **Not here:** the EJS dashboard that shows `job_runs` (EXP-9), and the Redis cache invalidation after a pick; both were built with `REDIS_DFA.md` on 2026-11-28.
 
 ---
 
@@ -382,7 +382,7 @@ These are updated when this DFA is approved.
 
 ## Out of scope
 
-The EJS dashboard showing `job_runs` (EXP-9). Clearing the Redis catalog cache after a pick (M6 adds the cache, and its DFA adds the invalidation). Alerts on failed runs. Catching up missed runs. Staff choosing the top item by hand, or pinning one (question 3). Several top items, or a "top" section or sort order on the Products page. Distributed scheduling across several workers beyond "safe to run twice".
+The EJS dashboard showing `job_runs` (EXP-9) and clearing the Redis catalog cache after a pick: both built in `REDIS_DFA.md`. Alerts on failed runs. Catching up missed runs. Staff choosing the top item by hand, or pinning one (question 3). Several top items, or a "top" section or sort order on the Products page. Distributed scheduling across several workers beyond "safe to run twice".
 
 ---
 

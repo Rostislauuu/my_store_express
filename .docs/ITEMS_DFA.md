@@ -310,7 +310,7 @@ sequenceDiagram
     API-->>FE: 200. Cards say "No longer sold", Add to cart disabled
 ```
 
-From M6 the descriptive part of each page comes from Redis, and `available` is still read from Postgres for the ids on the page, in one query by primary key (guide 8.2).
+Since M6 (built 2026-11-28, `REDIS_DFA.md`) the descriptive part of each page comes from Redis, and `available` is still read from Postgres for the ids on the page, in one query by primary key (guide 8.2). The response says which with `X-Cache`.
 
 ### 3.5 Add to cart from the Products page
 

@@ -13,6 +13,7 @@ const { ImageError, processImage } = require("../../shared/images/process-image"
 const { logger } = require("../../shared/logger");
 const { recordAudit } = require("../audit");
 
+const { invalidateCatalog } = require("./catalog.cache");
 const errors = require("./catalog.errors");
 
 const imageStore = createLocalImageStore(catalogConfig.uploadsDir);
@@ -129,6 +130,8 @@ async function createProduct(actor, { name, description = "", priceCents, onHand
     }
 
     const result = await sequelize.transaction(async (transaction) => {
+      // The public list changes (REDIS_DFA). Runs only if the commit succeeds.
+      transaction.afterCommit(invalidateCatalog);
       const product = await Product.create(
         { name, description, price: priceCents, onHand, reserved: 0, status: "active" },
         { transaction },
@@ -188,6 +191,17 @@ async function getAvailability(id) {
 }
 
 /**
+ * Live stock for cached catalog entries (REDIS_DFA 1.3): one query by primary key, so a
+ * cached page never shows a stale `available`.
+ * @param {number[]} ids
+ * @returns {Promise<Map<number, number>>} product id → on_hand - reserved
+ */
+async function getLiveStock(ids) {
+  const rows = await Product.findAll({ where: { id: ids }, attributes: ["id", "onHand", "reserved"] });
+  return new Map(rows.map((product) => [Number(product.id), product.availableQuantity]));
+}
+
+/**
  * The pick-top-item job (CRON_DFA 1.4): makes a random active, in-stock product the one top
  * item. The current top item is never picked again, so the badge moves whenever another
  * product qualifies. Two UPDATEs, not one: Postgres checks products_one_top_idx row by row,
@@ -217,6 +231,8 @@ async function pickTopItem() {
     }
 
     const productId = Number(chosen.id);
+    // isTop moves on two cached products and on every cached list (REDIS_DFA, CRON_DFA).
+    transaction.afterCommit(invalidateCatalog);
     await sequelize.query("UPDATE products SET is_top = false, updated_at = now() WHERE is_top", { transaction });
     await sequelize.query("UPDATE products SET is_top = true, updated_at = now() WHERE id = :productId", {
       replacements: { productId },
@@ -230,4 +246,4 @@ async function pickTopItem() {
   });
 }
 
-module.exports = { listProducts, getProduct, getAvailability, createProduct, pickTopItem };
+module.exports = { listProducts, getProduct, getAvailability, getLiveStock, createProduct, pickTopItem };
