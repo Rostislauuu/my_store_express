@@ -20,7 +20,7 @@ Build **`my_store`**, a React + Express monorepo for a small e-commerce store on
 | Proof that the race condition is handled | Testing basics, Code coverage |
 | Expiring abandoned stock holds | Cron Jobs |
 | Fast catalog reads | Redis for caching |
-| Welcome and "your cart changed" emails | SendGrid integration |
+| Welcome and "your cart changed" emails | Sendgrid/Mailjet integration (Mailjet, `MAIL_DFA.md`) |
 | A reproducible Postgres + Redis + API + client stack | Boot up project in Docker |
 | A UI that shows customers every stock and price change | No card: this is the full-stack part of your promotion goal (section 7) |
 
@@ -32,7 +32,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 |---|---|---|
 | **Docker card, steps 3–5** | The card asks you to clone and run someone else's project | Steps 4 and 5 are shown on `my_store`'s own compose stack (`DOCK-4.md`, `DOCK-5.md`). Step 3 stays partial until a project is actually cloned with Git: a small third-party one, or `my_store` from GitHub once it's pushed |
 | **Cart PoC** | The card asks for a *small* runnable slice, so the reviewer should not have to read the whole app | Keep it in one isolated module with its own one-command test (section 6) |
-| **SendGrid 2FA and domain authentication** | These are account and DNS tasks with no code | Do them in the SendGrid dashboard and keep screenshots as evidence |
+| **Mailjet 2FA and domain authentication** | These are account and DNS tasks with no code | Do them in the Mailjet dashboard and keep screenshots as evidence. MAIL-8's wording names SendGrid; 2FA on the Mailjet account is the same item (confirm with the mentor) |
 
 ### 1.2 Before you start
 
@@ -78,7 +78,7 @@ Using one project also gives better evidence than separate exercises. Each skill
 | Uploads / views | multer + `sharp` / EJS | Required. multer takes product images in memory, and `sharp` re-encodes them to WebP with metadata dropped (ITEMS_DFA). EJS renders a staff dashboard |
 | Scheduler | `cron` package, in a separate `worker` process | API replicas can scale without duplicating jobs |
 | Cache | Redis via `ioredis` | Required |
-| Email | `@sendgrid/mail`, Nodemailer for SMTP, Mailpit for local | SDK and SMTP are both required. Mailpit avoids spending trial quota |
+| Email | Mailjet: `node-mailjet` (Send API v3.1), Nodemailer for its SMTP relay, Mailpit for local | SDK and SMTP are both required. Mailjet, not SendGrid, because its free plan is permanent (decided 2026-11-28, `MAIL_DFA.md`). Mailpit avoids spending the daily quota |
 | Auth | `argon2`, `jsonwebtoken`, `cookie-parser`, `express-rate-limit` | Argon2id hashing, short access JWTs with rotating refresh tokens, rate-limited credential endpoints. Details in `AUTH_DFA.md` |
 | Primary keys | `bigint` identity for `users` and, by default, the other domain tables. `uuid` from `gen_random_uuid()` for `sessions`, `audit_events` and `auth_tokens` | Integer keys keep foreign keys and indexes small. Session ids go into tokens and URLs, so they stay unguessable. `pg` returns `bigint` as a string, so serializers convert ids to numbers |
 | Tests | Vitest, Supertest, Faker, Chai-HTTP (one comparison file), Nock (M8) | One runner for `be` and `fe`. Vitest's `expect` takes Chai-style assertions, and `vi` replaces Sinon for spies, stubs and fake timers. Files run one at a time, each in its own process, because they share one test database |
@@ -99,7 +99,7 @@ The table above covers the repo and `be/`. Front-end choices are in section 7.
     └───────────▶│  be (Express)       worker (cron jobs)     │
     REST + CORS  │      │    │             │    │             │
                  │      │    └─ cache ─▶ redis ◀┘             │
- SendGrid ──────▶│      │  webhooks        │                  │
+ Mailjet ───────▶│      │  webhooks        │                  │
  webhooks        │      ▼                  ▼                  │
                  │  postgres ◀───── source of truth           │
                  │  mailpit (local email inbox)               │
@@ -375,11 +375,11 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | **F2** Cart + checkout UI | 14 | Cart line states, blockers, `409` handling, hold countdown, "Buy", component tests | Every state in section 7 is reachable from seeded data and tested |
 | **M6** Redis | 8 | Cache-aside on the catalog, invalidation, eviction, fallback, stats | Hit rate is visible and the app survives Redis being stopped |
 | **M7** Cron | 10 | Worker, three jobs, locking, `job_runs` logging | Overlap and DST tests pass |
-| **M8** Email | 12 | All 9 SendGrid steps | Test, welcome and dynamic emails delivered, webhook events stored |
+| **M8** Email | 12 | All 9 Mailjet steps (`MAIL_DFA.md`) | Test, welcome and dynamic emails delivered, webhook events stored |
 | **F3** Staff UI + end-to-end | 8 | Staff products page with image upload, Playwright race spec, `fe` Docker image | Situations 3 and 4 can be triggered live from the staff page |
 | **M9** Hardening | 9 | Close coverage gaps, performance pass, thin CI for both workspaces, review rehearsal | Section 10 demo runs from a clean clone |
 
-**Where it stands (2026-11-28).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. On 2026-11-22 PostgreSQL basics was checked against the app's own code, and the Docker card's run-and-access steps were shown on `my_store`. On 2026-11-24 the Cron Jobs card was built around one job, `pick-top-item` (`CRON_DFA.md`). On 2026-11-28 M6 was built: the Redis catalog cache, measured before and after, and the EJS staff dashboard (`REDIS_DFA.md`), which also closed EXP-9 and PG-5. The PDP cards stand at 76% done (96 of 127, section 13.1). The table still sets which milestone each row belongs to, but what's left now is:
+**Where it stands (2026-11-28).** The work ran out of the order below: the cart (M5, F2) and the catalog (ITEMS_DFA) were built before M1 and before M4's review. M3 caught up afterwards: on 2026-11-20 the suite moved to Vitest and grew to cover every endpoint, with the coverage gate on. On 2026-11-22 PostgreSQL basics was checked against the app's own code, and the Docker card's run-and-access steps were shown on `my_store`. On 2026-11-24 the Cron Jobs card was built around one job, `pick-top-item` (`CRON_DFA.md`). On 2026-11-28 M6 was built: the Redis catalog cache, measured before and after, and the EJS staff dashboard (`REDIS_DFA.md`), which also closed EXP-9 and PG-5. Later on 2026-11-28 M8 started with Mailjet instead of SendGrid (`MAIL_DFA.md`): the Mailjet API transport and Nock tests. The first real email went out the same day (MAIL-3), and on 2026-11-30 both Mailjet templates were created and received (MAIL-4, MAIL-6). The PDP cards stand at 80% done (102 of 127, section 13.1). The table still sets which milestone each row belongs to, but what's left now is:
 
 | Milestone | State | Open |
 |---|---|---|
@@ -393,10 +393,10 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 | F2 | Built, untested | Component tests for FE-6 and FE-7, which need Vitest, React Testing Library and MSW in `fe` |
 | M7 | Started | Built: the worker, `job_runs`, overlap protection, DST tests, `pick-top-item` (`CRON_DFA.md`), its cache invalidation and the dashboard's job tables (`REDIS_DFA.md`). Left: moving the sweep and the outbox poll from the API into jobs, and `auth-cleanup` |
 | M6 | Done except a screenshot | Built and measured (`REDIS_DFA.md`, `REDIS-2/3/4/7.md`). Left: `REDIS-9.png`, the dashboard under load. Rate limits stay in memory (REDIS_DFA question 1). Optional, not on the card: shave a hit (product-page reads in parallel, about 1 ms; raw SQL for stock, about 0.2 ms; `REDIS-3.md`) |
-| M8 | Not started | Partial rows exist only where earlier work already covers part (MAIL-2, MAIL-4, MAIL-6) |
+| M8 | Started | Mailjet chosen (`MAIL_DFA.md`). Built: the Mailjet API transport, `npm run email:test`, Nock tests (MAIL-2, TEST-9); the first real email sent (MAIL-3); the welcome and cart-changed Mailjet templates, created in Mailjet and received (MAIL-4, MAIL-6). Next: SMTP, the webhook, the MAIL-8 screenshot, the domain |
 | F3 | Started | Items page with create and upload exists. Missing: editing (FE-9), Playwright (FE-10), the `fe` image (FE-11) |
 
-**Suggested next order:** the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then the M4 review, the rest of M7 (the sweep and outbox jobs, `auth-cleanup`), and M8. The edit DFA's writes must call `transaction.afterCommit(invalidateCatalog)`, like `createProduct` (REDIS_DFA).
+**Suggested next order:** finish M8 by `MAIL_DFA.md`'s steps (SMTP and Mailpit next), then the next items DFA (editing and discontinue), because it closes CART-9.4, FE-9 and F3's live demo of situations 3 and 4. Then the M4 review, the rest of M7 (the sweep and outbox jobs, `auth-cleanup`), and M8. The edit DFA's writes must call `transaction.afterCommit(invalidateCatalog)`, like `createProduct` (REDIS_DFA).
 
 **Auth is larger than the hours above assumed.** `AUTH_DFA.md` splits it into stage A (core, inside M2 and F1, roughly +8 hours) and stage B (email flows, inside M8, roughly +8 hours). Adjust after stage A, like the other estimates.
 
@@ -405,7 +405,7 @@ Estimates are my rough guess for focused hours, so adjust them after M1. The tot
 - The migrations and the locking queries are raw SQL, so the SQL the ORM generates can be read next to SQL written by hand.
 - Tests start at M3, not the end, so every later feature is written with tests available.
 - The DFA comes before the cart code because the card makes it a design exercise, and M1's locking experiment gives you what you need to write it.
-- SendGrid is deliberately late because of the trial clock (section 11).
+- Email was planned late because of SendGrid's trial clock. With Mailjet (permanent free plan) the timing no longer matters.
 - Each `F` milestone follows the API it consumes, so the client is built against real endpoints and never against mocks of an API that doesn't exist yet.
 
 ### 8.1 Jobs for M7
@@ -531,7 +531,7 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | TEST-6 | API testing | Supertest on all endpoints, Chai-HTTP on two for comparison | `test/integration`, `chai-http.test.js` | M3 |
 | TEST-7 | Test DB with Sequelize | `my_store_test`, migrated per run, cleaned per test | Test setup | M3 |
 | TEST-8 | Faker | Seeded factories for users, products, carts, holds and email tokens | `test/factories` | M3 |
-| TEST-9 | Nock | Mock SendGrid API success and failure | Email tests | M8 |
+| TEST-9 | Nock | Mock the Mailjet Send API: success, permanent and retried failures | `mailjet.test.js` | M8 |
 
 ### 10.6 Code coverage
 
@@ -574,17 +574,17 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 | CRON-6 | Prevent overlap | `waitForCompletion`, Postgres advisory lock, `SKIP LOCKED` and a unique index | Two-runs-at-once test | M7 |
 | CRON-7 | Scheduling and timezone issues | `TIMESTAMPTZ`, explicit timezone, DST-day test | Test | M7 |
 
-### 10.9 SendGrid
+### 10.9 Sendgrid/Mailjet (Mailjet chosen, `MAIL_DFA.md`)
 
 | ID | Requirement | Implementation | Evidence | Stage |
 |---|---|---|---|---|
-| MAIL-1 | Sign up, API key | Mail-send-only key, `.env` only | Screenshot | M8 |
-| MAIL-2 | SDK integration | `EmailTransport` interface, SDK implementation | Code | M8 |
+| MAIL-1 | Sign up, API key | Key and secret in `.env` only (Mailjet keys have no scopes) | The emails it sent (`MAIL-3.png`) | M8 |
+| MAIL-2 | SDK integration | `EmailTransport` interface, `node-mailjet` transport | Code, Nock tests, `MAIL-2.png` | M8 |
 | MAIL-3 | Test email to yourself | `npm run email:test` | Received email | M8 |
 | MAIL-4 | Transactional welcome template | Sent on registration | Received email | M8 |
 | MAIL-5 | SMTP relay | Nodemailer transport, `EMAIL_TRANSPORT=smtp` | Received email | M8 |
-| MAIL-6 | Dynamic template with placeholders | `cart-changed` with `{{name}}` and `{{#each items}}` | Received email | M8 |
-| MAIL-7 | Event webhooks | Signature check, dedupe on `sg_event_id`, tunnel for local | `email_events` rows | M8 |
+| MAIL-6 | Dynamic template with placeholders | Mailjet template for `cart-changed` with `{{var:name}}` and a `{% for %}` loop | Received email | M8 |
+| MAIL-7 | Event webhooks | Basic auth (Mailjet doesn't sign events), dedupe on message id, event and time, tunnel for local | `email_events` rows | M8 |
 | MAIL-8 | 2FA on the account | Dashboard | Screenshot | M8 |
 | MAIL-9 | Domain authentication | DNS records for your domain | Verified status | M8 |
 
@@ -648,8 +648,9 @@ This section defines what is required, and [section 13](#13-progress-tracker) re
 
 | Risk | Mitigation |
 |---|---|
-| **SendGrid has no permanent free plan.** New accounts get a 60-day trial at 100 emails a day, and paid plans start around $20 a month | Build and test against Mailpit first. Create the account only at M8, and finish the 9 steps inside the trial |
-| **Domain authentication needs a domain with DNS access** | Sort out a cheap domain or a subdomain you control before M8. Confirm during signup that the trial includes this |
+| **Mailjet's free plan caps sending at 200 emails a day** (6,000 a month). SendGrid, the first plan, has only a 60-day trial | Mailjet chosen for its permanent free plan (`MAIL_DFA.md`). Develop against Mailpit; the outbox retries a `429` |
+| **Mailjet webhooks aren't signed** | Basic auth with a long secret, HTTPS, known message ids only, and an event can change only a delivery status (`MAIL_DFA.md` 1.5) |
+| **Domain authentication needs a domain with DNS access** | Sort out a cheap domain or a subdomain you control before MAIL-9. Until then the sender is a single verified address, and emails may land in spam |
 | **Webhooks need a public URL** | Use a tunnel such as cloudflared or ngrok during development |
 | **Scope creep from the size of the project** | No payment provider (no Stripe or other): "Buy" confirms the hold and nothing is charged. No separate orders table, no shipping |
 | **The comfortable front-end work crowds out the backend learning** | The client is limited to the section 7 pages. No visual polish, since there's no design to match, and each `F` milestone starts only after its API milestone is done |
@@ -690,15 +691,15 @@ To compare your work against the guide, ask: **"Run the PDP progress check from 
 | [Setup express.js project](#134-setup-expressjs-project) | 15 | 10 | 9 | 0 | 1 | 90% | M0, M2, M3 |
 | [Redis for caching](#1311-redis-for-caching) | 8 | 9 | 8 | 1 | 0 | 89% | M6 |
 | [Express.js basics](#135-expressjs-basics) | 14 | 10 | 8 | 1 | 1 | 80% | M2, M7, M8 |
+| [Testing basics](#138-testing-basics) | 12 | 15 | 12 | 0 | 3 | 80% | M3, M7, M8 |
 | [Sequelize ORM](#137-sequelize-orm) | 10 | 24 | 18 | 5 | 1 | 75% | M2, M5, M9 |
 | [Shopping Cart with Stock Awareness](#1310-shopping-cart-with-stock-awareness) | n/a | 20 | 15 | 2 | 3 | 75% | M4, M5, M9 |
-| [Testing basics](#138-testing-basics) | 12 | 15 | 11 | 0 | 4 | 73% | M3, M7, M8 |
 | [Boot up project in Docker](#133-boot-up-project-in-docker) | 13 | 5 + 1 extra | 3 | 2 | 1 | 50% | M0, M9 |
-| [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 0 | 3 | 6 | 0% | M8 |
-| **All PDP cards** | | **127** | **96** | **14** | **17** | **76%** | |
+| [Sendgrid/Mailjet integration](#1313-sendgridmailjet-email-provider-integration) | 2 | 9 | 5 | 0 | 4 | 56% | M8 |
+| **All PDP cards** | | **127** | **102** | **11** | **14** | **80%** | |
 | [Front end](#1314-front-end-not-a-pdp-card) (not a PDP card) | n/a | 16 | 5 | 9 | 2 | 31% | M0, F1, F2, F3 |
 
-**% done** counts ✅ items only, so partial ones add nothing. Rows are sorted by it. Cards at 70% or more count as finished for the PDP. Below that bar (2026-11-28): Docker 50% (DOCK-2 and the Git clone in DOCK-3 take it to 83%), and Sendgrid/Mailjet at 0%. The front end is listed for completeness and isn't in the PDP total.
+**% done** counts ✅ items only, so partial ones add nothing. Rows are sorted by it. Cards at 70% or more count as finished for the PDP. Below that bar (2026-11-30): Docker 50% (DOCK-2 and the Git clone in DOCK-3 take it to 83%), and Sendgrid/Mailjet at 56% (Mailjet, `MAIL_DFA.md`). The front end is listed for completeness and isn't in the PDP total.
 
 Auth (stage A of `AUTH_DFA.md` and the email outbox) is built, but it isn't a card of its own here. It counts only where it satisfies a card item above, and the notes say where.
 
@@ -823,7 +824,7 @@ Card 12. Tag each test with its ID (see the conventions below).
 | TEST-7.2 | Set up a separate test database configuration in Sequelize. | ✅ done | M3 | `be/test/global-setup.mjs` creates `my_store_test` if it's missing and migrates it before every run |
 | TEST-7.3 | Write tests that interact with the database using Sequelize. | ✅ done | M3 | Integration and race tests run on real Postgres. Tables are truncated before each test |
 | TEST-8 | *Libraries:* **Faker.js:** For generating fake data for tests. | ✅ done | M3 | `be/test/factories`: Faker names, emails and product names for users, products, cart lines, holds and one-time tokens. Seeded (`FAKER_SEED`, default 12), so a failure reproduces with the same data |
-| TEST-9 | *Libraries:* **Nock:** For mocking HTTP requests. | ⬜ todo | M8 | SendGrid API success and failure |
+| TEST-9 | *Libraries:* **Nock:** For mocking HTTP requests. | ✅ done | M8 | `test/integration/mailjet.test.js`: Nock answers for `api.mailjet.com` with success, `400` (permanent), `401`, `403`, `429`, `5xx` (retried) and a delayed reply (timeout), checking the request body and the Basic auth header; through the outbox too. `nock.disableNetConnect()` keeps any test from reaching Mailjet. Nock 15 is ESM-first, so it's `require("nock").default` |
 | — | *Libraries:* **Sinon.js:** For creating spies, stubs, and mocks in tests. | ➖ | M3 | Covered by TEST-4.2, with `vi` in place of Sinon |
 | — | *Libraries:* **Supertest:** For testing HTTP endpoints. | ➖ | M3 | Covered by TEST-6.1 and TEST-6.2 |
 | — | *Libraries:* **Sequelize:** For ORM-based database interactions. | ➖ | M3 | Covered by TEST-7.3 |
@@ -930,15 +931,15 @@ Card 2.
 
 | ID | Card item | Status | Stage | Notes |
 |---|---|---|---|---|
-| MAIL-1 | Sign up for Sendgrid/Mailjet and Generate an API key for email sending. | ⬜ todo | M8 | Mail-send-only key, kept in `.env`. Evidence: `MAIL-1.png`, key hidden |
-| MAIL-2 | Integrate Sendgrid/Mailjet API with your app using its SDK. | 🟡 partial | M8 | The `EmailTransport` interface, outbox and `log` transport exist (`modules/email/`, AUTH_DFA 4.6). Missing: the SDK transport |
-| MAIL-3 | Send a test email to your own address. | ⬜ todo | M8 | `npm run email:test`. Evidence: `MAIL-3.png` |
-| MAIL-4 | Design and use a transactional email template for user welcome emails. | 🟡 partial | M8 | A `welcome` template is queued on registration (`email.templates.js`, `auth.service.js`) and printed by the `log` transport. Missing: sending it through the provider. Evidence: `MAIL-4.png` |
-| MAIL-5 | Set up your app to use Sendgrid/Mailjet SMTP relay. | ⬜ todo | M8 | Nodemailer transport, `EMAIL_TRANSPORT=smtp`. Evidence: `MAIL-5.png` |
-| MAIL-6 | Create and use a dynamic email template with placeholders. | 🟡 partial | M8 | `cart-changed` with `{ name, items, cartUrl }`, queued per cart owner by `notifyDiscontinued` and rendered by the log transport. Missing: the SendGrid dynamic template with placeholders (M8). Evidence: `MAIL-6.png` |
-| MAIL-7 | Set up Sendgrid/Mailjet webhooks for email event notifications. | ⬜ todo | M8 | Signature check, dedupe on `sg_event_id`, a tunnel for local work |
-| MAIL-8 | Set up two-factor authentication for your SendGrid account. | ⬜ todo | M8 | An account setting the code can't show. Evidence: `MAIL-8.png` |
-| MAIL-9 | Authenticate your domain for better email deliverability. | ⬜ todo | M8 | DNS records for your domain. Evidence: `MAIL-9.png` |
+| MAIL-1 | Sign up for Sendgrid/Mailjet and Generate an API key for email sending. | ✅ done | M8 | Mailjet account created, sender verified, key and secret in `.env` (2026-11-28), which is git-ignored and never shown. The evidence that the key exists and works is what it sent: Mailjet's Send API accepts only a request signed with a valid key, and the emails arrived (`MAIL-3.png`, `MAIL-4.png`, `MAIL-6.png`, outbox rows `sent` with Mailjet's message UUID). Mailjet keys have no scopes, so it isn't a send-only key (`MAIL_DFA.md`) |
+| MAIL-2 | Integrate Sendgrid/Mailjet API with your app using its SDK. | ✅ done | M8 | `transports/mailjet.transport.js`: `node-mailjet`, Send API v3.1, `CustomID` = outbox id, tracking off, `400` permanent and everything else retried by the outbox, `MessageUUID` stored (numeric `MessageID`s lose precision in JSON). `EMAIL_TRANSPORT=mailjet`, checked at start-up. Tested with Nock (`mailjet.test.js`). The app's own flows send through it too (`EMAIL_TRANSPORT=mailjet` in `.env` since 2026-11-30): a verify-email rendered by the app was received (`MAIL-2.png`, outbox row 53 `sent` through `mailjet`) |
+| MAIL-3 | Send a test email to your own address. | ✅ done | M8 | `npm run email:test -w be -- you@example.com [--template welcome\|cart-changed]` queues through `enqueueEmail`, flushes, prints the outbox row (`test-email.service.js`, tested). Sent for real on 2026-11-28 with `EMAIL_TRANSPORT=mailjet`: outbox row 48 `sent` on the first attempt with Mailjet's message id; it arrived in Gmail's spam folder, as expected for a `gmail.com` sender relayed by Mailjet until MAIL-9. Evidence: `MAIL-3.png` |
+| MAIL-4 | Design and use a transactional email template for user welcome emails. | ✅ done | M8 | A designed welcome email is a Mailjet transactional template (id in `MAILJET_TEMPLATE_WELCOME`; repo copy and setup steps in `modules/email/mailjet-templates/welcome.html`, `.txt`, `README.md`). A registration queues `welcome` (`auth.service.js`), and the Mailjet transport sends it by `TemplateID` with `{ name }` as `Variables` (tested with Nock). Received 2026-11-30 through `npm run email:test` with `--name Ana`: `MAIL-4.png` |
+| MAIL-5 | Set up your app to use Sendgrid/Mailjet SMTP relay. | ⬜ todo | M8 | Nodemailer transport, `EMAIL_TRANSPORT=smtp`, `SMTP_URL` to `in-v3.mailjet.com`. Evidence: `MAIL-5.png` |
+| MAIL-6 | Create and use a dynamic email template with placeholders. | ✅ done | M8 | `cart-changed` is a Mailjet transactional template (`MAILJET_TEMPLATE_CART_CHANGED`) with `{{var:name}}`, a `{% for item in var:items %}` loop over `{{item.name}}` and `{{item.message}}`, and `{{var:cartUrl}}` (repo copy in `mailjet-templates/cart-changed.html`, `.txt`; `test/unit/mailjet-templates.test.js` checks it uses only the variables the app sends). `notifyDiscontinued` queues it per cart owner with `{ name, items, cartUrl }`. Received 2026-11-30 with the name and both sample items filled in: `MAIL-6.png` |
+| MAIL-7 | Set up Sendgrid/Mailjet webhooks for email event notifications. | ⬜ todo | M8 | `POST /webhooks/mailjet` with Basic auth (Mailjet doesn't sign events), `email_events`, dedupe on message id, event and time, a tunnel for local work (`MAIL_DFA.md`) |
+| MAIL-8 | Set up two-factor authentication for your SendGrid account. | ⬜ todo | M8 | On the Mailjet account (the card allows either provider). An account setting the code can't show. Evidence: `MAIL-8.png` |
+| MAIL-9 | Authenticate your domain for better email deliverability. | ⬜ todo | M8 | SPF and DKIM TXT records for your domain in Mailjet, plus DMARC. Evidence: `MAIL-9.png` |
 
 ### 13.14 Front end (not a PDP card)
 
@@ -1033,9 +1034,17 @@ Whoever runs the check, person or Claude, follows these steps in order:
 | 2026-11-22 | 509571c | 78 | 26 | 39 | Docker card checked against its screenshot (wording matches). DOCK-4 and DOCK-5 `done` on `my_store`'s own stack, DOCK-3 `partial` (own project, not cloned). `docker compose --profile api up -d` first crashed on a stale API image (`MODULE_NOT_FOUND`, dependencies added since it was built); `--build` fixed it, and all three containers came up healthy. Evidence: DOCK-4, DOCK-5. Left on the card: DOCK-2 (`hello-world`), the Git clone in DOCK-3, and DOCK-6's `fe` image and clean-clone demo |
 | 2026-11-22 | 509571c + uncommitted | 84 | 24 | 35 | PostgreSQL basics checked against the app's own code: PG-1 to PG-4, PG-6 and PG-7 `done` (migrations, services, the race suite), PG-5 `partial` (the app uses `count` only; no feature needs `SUM`/`GROUP BY` yet). PostgreSQL basics 6 of 7. Separate `psql` practice scripts were written, then dropped as redundant, since the app is the evidence. Also added: `products.is_top` (migration with a data fix for "Ros test item", undo and redo checked), `isTop` on every product response, OpenAPI re-exported, ITEMS_DFA sections 4.5, 6 and 7, and a `TopBadge` on the product card, product page and staff table, checked in the browser at desktop and phone width. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm test` 225 passing |
 | 2026-11-24 | 509571c + uncommitted | 91 | 23 | 29 | Cron Jobs built around `pick-top-item` (`CRON_DFA.md`): `worker.js`, the job registry, runner and scheduler (`cron` 4.4.0), `job_runs`, `products_one_top_idx`, `npm run job`, a compose `worker` service. CRON-1 to CRON-7 `done`; Cron Jobs 7 of 7. The DST tests found that `cron` 4.4.0 runs a 04:xx Kyiv job twice on the autumn change day, so `auth-cleanup` moves to 05:30; a test of three picks at once found that locking the current top row doesn't serialize picks when there is none, fixed with an advisory lock. Checked by hand: `npm run job -- pick-top-item` and the worker on a 3-second schedule, stopped with SIGTERM. Lint shows only the two expected shadcn warnings, `npm test` 257 passing, coverage 98.2 / 91.1 / 99.5 / 99.0 (`src/worker.js` excluded like `server.js`) |
+| 2026-11-28 | 98a108e | 91 | 23 | 29 | Progress check with no code changes since the last line (`98a108e` commits the 2026-11-24 work). No status changed and no row regressed; summary counts recounted from the rows and match. Lint shows only the two expected shadcn warnings, `npm run build` passes (chunk-size warning only), `npm test` 257 passing in 18 files, `npm run coverage` exits 0 at 98.2 / 91.1 / 99.5 / 99.0, `npm run test:race` passed 10 runs in a row (15 tests each). Still open in M7: `release-expired-reservations` and `flush-email-outbox` (the API still starts `startSweeper` and `startOutboxPoller` in `server.js`) and `auth-cleanup`. Not verified: `/health` (API not running), and `fe` tests and Playwright (none exist yet) |
 | 2026-11-28 | 98a108e + uncommitted | 101 | 23 | 19 | M6 built (`REDIS_DFA.md`): the Redis catalog cache on `GET /products` and `GET /products/:id` (cache-aside, generation key incremented after commit, stock merged in from Postgres on every hit, one-round-trip Lua read, fail-fast fallback to Postgres), `/health` `cache`, `X-Cache`, and the EJS staff dashboard. Redis for caching 8 of 9 (REDIS-9 waits for its screenshot), EXP-9 and PG-5 `done`. Measured before any code and after, with `npm run bench -w be` on demo data and on 20,000 bench products: list p50 4.3 to 25.8 ms → about 3.8 ms for every page, deep pages under load 106 → 1,028 req/s; REDIS-2, 3, 4, 7 evidence written. The first after-run found two Redis round trips costing about 0.8 ms each through Docker Desktop, so the read became one Lua call. A factory insert in `catalog.test.js` needed `invalidateCatalog()`, as the DFA predicted for SQL by hand. Lint shows only the two expected shadcn warnings, `npm run build` passes, `npm run coverage` exits 0 at 98.3 / 91.3 / 99.1 / 99.1 with 292 tests in 20 files, `npm run test:race` passed 10 runs in a row (15 tests each). Not verified: the dashboard in a browser (no staff session in the pane; its HTML is asserted in `dashboard.test.js`), `fe` tests and Playwright (none yet) |
 | 2026-11-28 | 98a108e + uncommitted | 101 | 23 | 19 | Re-check after a latency breakdown of a cache hit. No code changed since the line above, so the suites weren't re-run; the summary was recounted from the rows and matches, and no status changed. `REDIS-3.md` gained "Where a hit's time goes": a hit is 3.4 ms on demo data, of which 0.93 ms is the Redis read, 1.19 ms the live-stock query and 0.36 ms HTTP and Express, while the old uncached read was 2.2 ms. Both paths make two round trips at 0.75 to 0.9 ms each through Docker Desktop, which is why Redis speeds up only queries with real work (price sort, deep pages, load). Step 1 of 13.17 now says the tests need Redis too. Still open on M6: `REDIS-9.png` |
-| 2026-11-28 | 98a108e | 91 | 23 | 29 | Progress check with no code changes since the last line (`98a108e` commits the 2026-11-24 work). No status changed and no row regressed; summary counts recounted from the rows and match. Lint shows only the two expected shadcn warnings, `npm run build` passes (chunk-size warning only), `npm test` 257 passing in 18 files, `npm run coverage` exits 0 at 98.2 / 91.1 / 99.5 / 99.0, `npm run test:race` passed 10 runs in a row (15 tests each). Still open in M7: `release-expired-reservations` and `flush-email-outbox` (the API still starts `startSweeper` and `startOutboxPoller` in `server.js`) and `auth-cleanup`. Not verified: `/health` (API not running), and `fe` tests and Playwright (none exist yet) |
+| 2026-11-28 | f35717f | 101 | 23 | 19 | Progress check on the Redis commit (`f35717f`, clean tree). No status changed and no row regressed; the summary recounted from the rows matches. Lint shows only the two expected shadcn warnings, `npm run build` passes (chunk-size warning only), `npm run coverage` exits 0 at 98.3 / 91.3 / 99.1 / 99.1 with 292 tests in 20 files, `npm run test:race` passed 10 runs in a row (15 tests each). Each new tag runs real tests (`-t`: REDIS-1 8, REDIS-5 10, REDIS-6 6, REDIS-8 7, REDIS-9 2, EXP-9 6, PG-5 4). The live API, first time probed in a check: `/health` answered `ok`, `database: up`, `cache: up`; `GET /products` answered `MISS`, then `HIT`; `/staff/dashboard` signed out answered `401` with the sign-in page; Swagger UI `200`. Also: the 2026-11-28 lines above were put back in time order. Still open on M6: `REDIS-9.png`. Not verified: the dashboard signed in as staff, in a browser; `fe` tests and Playwright (none yet) |
+| 2026-11-28 | f35717f + uncommitted | 103 | 24 | 16 | M8 started with Mailjet (`MAIL_DFA.md`, approved): the card allows either provider, and Mailjet's free plan is permanent where SendGrid's is a 60-day trial. Built: `transports/mailjet.transport.js` (`node-mailjet`, Send API v3.1), the start-up checks, `npm run email:test`, and Nock tests. MAIL-2 and TEST-9 `done`; MAIL-1 (account and key exist, screenshot missing) and MAIL-3 (command built, real send missing) `partial`. Building it found that Mailjet's numeric `MessageID`s lose precision in `JSON.parse`, so the outbox stores `MessageUUID`. `test/setup.js` now overrides the Mailjet settings from `.env`, so no test can use the real account. Guide, AUTH_DFA, C4 files, CLAUDE.md, `.env.example` and compose say Mailjet now. Lint shows only the two expected shadcn warnings, `npm run coverage` exits 0 at 98.4 / 91.6 / 99.1 / 99.1 with 313 tests in 21 files. Not re-run: the race suite (nothing on its path changed) |
+| 2026-11-28 | f35717f + uncommitted | 104 | 23 | 16 | MAIL-3 `done`: `npm run email:test` sent the welcome email through Mailjet for real (outbox row 48, `sent`, first attempt, Mailjet message id stored) and it arrived, in Gmail's spam folder. Evidence: `MAIL-3.png`. The spam placement is DMARC: the sender is a `gmail.com` address, sent from Mailjet's servers, so SPF and DKIM can't align with `gmail.com`; MAIL-9 with your own domain fixes it. No code changed since the line above |
+| 2026-11-28 | f35717f + uncommitted | 104 | 23 | 16 | MAIL_DFA step 5: the welcome and cart-changed Mailjet templates written in Mailjet's template language (HTML and text, `be/src/modules/email/mailjet-templates/`) with the steps to create and publish them, a unit test that they use only the variables the app sends, and `TemplateErrorReporting` on template sends. No status changed: MAIL-4 and MAIL-6 wait for the templates in Mailjet and their screenshots. Lint shows only the two expected shadcn warnings, `npm run coverage` exits 0 with 316 tests in 22 files |
+| 2026-11-30 | f35717f + uncommitted | 106 | 21 | 16 | MAIL-4 and MAIL-6 `done`: both templates created and published in Mailjet as transactional templates (ids in `.env`), sent with `EMAIL_TRANSPORT=mailjet npm run email:test`, and received with the name and the `{% for %}` item list filled in (`MAIL-4.png`, `MAIL-6.png`). Sendgrid/Mailjet goes to 4 done, 1 partial, 4 todo (44%); the PDP cards to 101 of 127 (80%). No code changed except the README's Mailjet steps |
+| 2026-11-30 | f35717f + uncommitted | 107 | 20 | 16 | MAIL-1 `done` without a screenshot of the key page: `.env` is git-ignored and holds the secret, so it can't be shown, and the emails sent through the Send API (`MAIL-3.png`, `MAIL-4.png`, `MAIL-6.png`) already prove a valid key. Sendgrid/Mailjet goes to 5 done, 4 todo (56%); the PDP cards to 102 of 127 (80%). No code changed |
+| 2026-11-30 | f35717f + uncommitted | 107 | 20 | 16 | The app's own emails switched to Mailjet (`EMAIL_TRANSPORT=mailjet` in `.env`). The outbox now refuses reserved domains (`reservedEmailDomain()`, the seeded `@my-store.local` accounts and test addresses) before the request when the transport declares `deliversToInboxes`, so seeds can't bounce; checked on the running API (a reset for the seeded admin is row `failed` with "Not sent: … reserved domain", no request). Also since the last line: Compose publishes ports on `127.0.0.1` only, and the logger redacts `.env` secrets, Authorization headers, JWTs and URL passwords (`test/unit/logger.test.js`). No status changed |
+| 2026-11-30 | f35717f + uncommitted | 107 | 20 | 16 | The first email from the app's own flows through Mailjet received: verify-email, rendered by the app and sent as `HTMLPart`/`TextPart` (outbox row 53 `sent`, provider `mailjet`). Saved as `MAIL-2.png`, MAIL-2's evidence. No status changed |
 
 ---
 

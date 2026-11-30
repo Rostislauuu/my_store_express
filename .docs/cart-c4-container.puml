@@ -16,7 +16,7 @@ System_Boundary(store, "my_store") {
   ContainerDb(uploads, "Uploads volume", "Local disk", "Product pictures, re-encoded WebP. Behind ImageStore, so S3 can replace it")
 }
 
-System_Ext(email, "Email provider", "SendGrid from M8")
+System_Ext(email, "Mailjet", "Email provider (MAIL_DFA): Send API v3.1 or SMTP relay; delivery events by webhook")
 
 Rel(customer, fe, "Uses", "HTTPS")
 Rel(staff, fe, "Uses", "HTTPS")

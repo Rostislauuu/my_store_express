@@ -2,6 +2,7 @@ const { ConnectionError, QueryTypes } = require("sequelize");
 
 const { env } = require("../../config/env");
 const { EmailOutbox, sequelize } = require("../../models");
+const { reservedEmailDomain } = require("../../shared/email/email-domain");
 const { logger } = require("../../shared/logger");
 
 const { getTemplate } = require("./email.templates");
@@ -62,6 +63,12 @@ async function sendRow(row) {
   const rendered = template.render(row.data);
   const activeTransport = getTransport();
   try {
+    const reserved = activeTransport.deliversToInboxes ? reservedEmailDomain(row.toEmail) : null;
+    if (reserved) {
+      throw Object.assign(new Error(`Not sent: ${reserved} is a reserved domain that can't receive email (a seed or test address)`), {
+        permanent: true,
+      });
+    }
     const { messageId } = await activeTransport.send({
       to: row.toEmail,
       from: env.email.from,

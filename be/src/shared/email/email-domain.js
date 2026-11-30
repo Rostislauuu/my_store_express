@@ -68,4 +68,17 @@ async function checkEmailDomain(email) {
   return result;
 }
 
-module.exports = { checkEmailDomain };
+// Names reserved so they never receive email (RFC 2606, RFC 6761, and .local for mDNS, RFC 6762).
+// The seeded accounts use @my-store.local and the test factories @example.com on purpose.
+const RESERVED_TLDS = new Set(["test", "example", "invalid", "localhost", "local"]);
+const RESERVED_DOMAINS = ["example.com", "example.net", "example.org"];
+
+/** @returns {string | null} the reserved domain of this address, or null for any other */
+function reservedEmailDomain(email) {
+  const domain = String(email).slice(String(email).lastIndexOf("@") + 1).toLowerCase().replace(/\.$/, "");
+  const tld = domain.slice(domain.lastIndexOf(".") + 1);
+  const reserved = RESERVED_TLDS.has(tld) || RESERVED_DOMAINS.some((name) => domain === name || domain.endsWith(`.${name}`));
+  return reserved ? domain : null;
+}
+
+module.exports = { checkEmailDomain, reservedEmailDomain };

@@ -32,6 +32,10 @@ describe("Email transports", () => {
     expect(printed).to.include("  | http://localhost:3000/verify-email?token=abc");
   });
 
+  it('EMAIL_TRANSPORT "mailjet" builds the Mailjet transport from the env [MAIL-2]', () => {
+    expect(createTransport("mailjet").name).to.equal("mailjet");
+  });
+
   it("an unknown transport name fails at start-up, not on the first email", () => {
     expect(() => createTransport("pigeon")).to.throw('Unknown EMAIL_TRANSPORT "pigeon"');
   });

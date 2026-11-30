@@ -1,0 +1,11 @@
+Hi {{var:name:"there"}},
+
+Something in your cart changed:
+{% for item in var:items %}
+- {{item.name}}: {{item.message}}
+{% endfor %}
+
+Your cart still has everything you added. Open it to see the details and choose what to do:
+{{var:cartUrl}}
+
+You're getting this email because a product in your my_store cart changed. We never change your cart without telling you.

@@ -11,7 +11,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-my_store}
       POSTGRES_DB: ${POSTGRES_DB:-my_store}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # 127.0.0.1: reachable from this machine only, not from others on the same network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +27,8 @@ services:
     # disk, so a restart starts empty. `npm run redis:demo -w be` shrinks it for a minute.
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      # No password on this Redis, so it must not be reachable from the network.
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -51,6 +53,12 @@ services:
       EMAIL_DOMAIN_CHECK: ${EMAIL_DOMAIN_CHECK:-true}
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-log}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      # Mailjet (MAIL_DFA). Used when EMAIL_TRANSPORT=mailjet.
+      MAILJET_API_KEY: ${MAILJET_API_KEY:-}
+      MAILJET_SECRET_KEY: ${MAILJET_SECRET_KEY:-}
+      MAILJET_SANDBOX: ${MAILJET_SANDBOX:-false}
+      MAILJET_TEMPLATE_WELCOME: ${MAILJET_TEMPLATE_WELCOME:-}
+      MAILJET_TEMPLATE_CART_CHANGED: ${MAILJET_TEMPLATE_CART_CHANGED:-}
       DB_LOGGING: ${DB_LOGGING:-false}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
@@ -73,7 +81,7 @@ services:
       STORE_TIMEZONE: ${STORE_TIMEZONE:-Europe/Kyiv}
       CRON_PICK_TOP_ITEM: ${CRON_PICK_TOP_ITEM:-0 0 0 * * *}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./be/src:/app/be/src
       - ./be/db:/app/be/db

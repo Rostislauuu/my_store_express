@@ -23,13 +23,15 @@
     "bench:seed": "node --env-file-if-exists=../.env scripts/seed-bench-products.js",
     "cache:clear": "node --env-file-if-exists=../.env scripts/clear-cache.js",
     "bench:redis": "node --env-file-if-exists=../.env scripts/bench-redis-vs-postgres.js",
-    "redis:demo": "node scripts/redis-memory-demo.js"
+    "redis:demo": "node scripts/redis-memory-demo.js",
+    "email:test": "node --env-file-if-exists=../.env scripts/email-test.js"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
     "@vitest/coverage-v8": "^5.1.1",
     "autocannon": "^9.0.0",
     "chai-http": "^5.2.1",
+    "nock": "^15.0.3",
     "oxlint": "^1.93.0",
     "sequelize-cli": "^6.6.5",
     "supertest": "^7.3.2",
@@ -48,6 +50,7 @@
     "ioredis": "^6.1.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
+    "node-mailjet": "^6.0.11",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
     "sequelize": "^6.37.8",

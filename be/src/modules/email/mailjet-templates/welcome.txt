@@ -1,0 +1,13 @@
+Welcome, {{var:name:"there"}}!
+
+Your account is ready. Happy shopping!
+
+Here's what your cart does for you:
+- It shows the current price and stock of everything in it, every time you open it.
+- If something changes while it waits for you, it tells you what changed. Nothing disappears quietly.
+- At checkout we hold your items for 15 minutes at the prices you saw.
+
+See you soon,
+The my_store team
+
+You're getting this email because you created a my_store account with this address.

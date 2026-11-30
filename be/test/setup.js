@@ -23,6 +23,14 @@ Object.assign(process.env, {
   RESERVATION_SWEEP_MS: "0",
   REQUIRE_VERIFIED_EMAIL: "false",
   EMAIL_DOMAIN_CHECK: "false",
+  // Never the real Mailjet account from .env: tests that send through Mailjet use Nock
+  // (MAIL_DFA), and every other test prints emails with the log transport.
+  EMAIL_TRANSPORT: "log",
+  MAILJET_API_KEY: "test-api-key",
+  MAILJET_SECRET_KEY: "test-secret-key",
+  MAILJET_SANDBOX: "false",
+  MAILJET_TEMPLATE_WELCOME: "",
+  MAILJET_TEMPLATE_CART_CHANGED: "",
   // The catalog cache runs in every test, on its own database, flushed with the tables
   // (helpers/db.js), so the dev cache in database 0 is never touched.
   REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://localhost:6379/15",

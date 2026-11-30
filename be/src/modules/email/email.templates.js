@@ -1,9 +1,9 @@
 // Every email the app sends, by name. Each template turns its data into
 // { subject, text, html }. The outbox stores only the name and the data, so:
 // - the log transport (now) prints the rendered text;
-// - an SMTP transport (M8) sends the rendered subject, text and html;
-// - the SendGrid transport (M8) may map the name to a dynamic template id and send
-//   the data as dynamic_template_data instead of rendered content.
+// - an SMTP transport (MAIL-5) sends the rendered subject, text and html;
+// - the Mailjet transport sends welcome and cart-changed by Mailjet template id, with the
+//   data as Variables, when their ids are set (MAIL_DFA); everything else as rendered.
 //
 // secretFields are wiped from email_outbox.data once the email is sent, because
 // they contain one-time links that the database must not keep (AUTH_DFA: tokens

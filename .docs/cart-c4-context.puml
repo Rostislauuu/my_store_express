@@ -9,7 +9,7 @@ Person(staff, "Staff", "Edits prices and stock, discontinues products")
 Person(admin, "Admin", "Manages user roles")
 
 System(store, "my_store", "Catalog, cart with stock awareness, checkout holds, accounts")
-System_Ext(email, "Email provider", "SendGrid from M8. Log transport and Mailpit locally")
+System_Ext(email, "Mailjet", "Email provider (MAIL_DFA). Log transport and Mailpit locally")
 
 Rel(customer, store, "Uses", "HTTPS")
 Rel(staff, store, "Manages products", "HTTPS")

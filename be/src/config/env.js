@@ -82,11 +82,25 @@ const env = {
   },
 
   email: {
-    // "log" prints each email to the console. "sendgrid" and "smtp" arrive in M8.
+    // "log" prints each email to the console, "mailjet" sends through Mailjet's Send API
+    // (MAIL_DFA). "smtp" arrives with MAIL-5.
     transport: str(process.env.EMAIL_TRANSPORT, "log"),
     from: str(process.env.EMAIL_FROM, "my_store <no-reply@my-store.local>"),
     // How often the API process flushes email_outbox. 0 turns it off (the M7 worker takes over).
     outboxPollMs: int(process.env.EMAIL_OUTBOX_POLL_MS, isTest ? 0 : 5000),
+    mailjet: {
+      apiKey: str(process.env.MAILJET_API_KEY, ""),
+      secretKey: str(process.env.MAILJET_SECRET_KEY, ""),
+      // true: Mailjet validates each email and delivers none.
+      sandbox: bool(process.env.MAILJET_SANDBOX, false),
+      // Template name → Mailjet template id (MAIL-4, MAIL-6). Unset: the app's rendering is sent.
+      templates: Object.fromEntries(
+        [
+          ["welcome", process.env.MAILJET_TEMPLATE_WELCOME],
+          ["cart-changed", process.env.MAILJET_TEMPLATE_CART_CHANGED],
+        ].filter(([, id]) => id),
+      ),
+    },
   },
 
   cart: {
@@ -121,7 +135,7 @@ const env = {
   },
 };
 
-const IMPLEMENTED_EMAIL_TRANSPORTS = ["log"];
+const IMPLEMENTED_EMAIL_TRANSPORTS = ["log", "mailjet"];
 
 // Called by server.js before listening. Kept out of module load so sequelize-cli
 // and tests can read the config without a JWT secret.
@@ -130,14 +144,30 @@ function assertServerEnv() {
   if (Buffer.byteLength(env.auth.jwtSecret) < 32) {
     problems.push("JWT_SECRET must be set and at least 32 bytes long (try `openssl rand -base64 48`).");
   }
-  if (!IMPLEMENTED_EMAIL_TRANSPORTS.includes(env.email.transport)) {
-    problems.push(
-      `EMAIL_TRANSPORT="${env.email.transport}" isn't available yet. Use one of: ${IMPLEMENTED_EMAIL_TRANSPORTS.join(", ")}.`,
-    );
-  }
+  problems.push(...emailEnvProblems());
   if (problems.length > 0) {
     throw new Error(`Invalid environment:\n- ${problems.join("\n- ")}`);
   }
 }
 
-module.exports = { env, assertServerEnv };
+// The email part of the checks, also run by `npm run email:test`, which needs no JWT secret.
+function emailEnvProblems() {
+  const problems = [];
+  if (!IMPLEMENTED_EMAIL_TRANSPORTS.includes(env.email.transport)) {
+    problems.push(
+      `EMAIL_TRANSPORT="${env.email.transport}" isn't available yet. Use one of: ${IMPLEMENTED_EMAIL_TRANSPORTS.join(", ")}.`,
+    );
+  }
+  if (env.email.transport === "mailjet") {
+    const { apiKey, secretKey, templates } = env.email.mailjet;
+    if (!apiKey || !secretKey) {
+      problems.push("EMAIL_TRANSPORT=mailjet needs MAILJET_API_KEY and MAILJET_SECRET_KEY (Mailjet → API Key Management).");
+    }
+    for (const [name, id] of Object.entries(templates)) {
+      if (!/^\d+$/.test(id)) problems.push(`The Mailjet template id for "${name}" must be a number, not "${id}".`);
+    }
+  }
+  return problems;
+}
+
+module.exports = { env, assertServerEnv, emailEnvProblems };

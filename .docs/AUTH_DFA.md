@@ -514,7 +514,7 @@ Stage B needs emails before M8 picks a provider, so the module is provider-agnos
 | `transports/index.js` | The `EmailTransport` contract (`send(message) → { messageId }`, `error.permanent`) and `createTransport(EMAIL_TRANSPORT)`. Only `log` exists now |
 | `transports/log.transport.js` | Prints each email, links included, to the API log |
 
-**What M8 adds:** `transports/sendgrid.transport.js` (and `smtp.transport.js` for MAIL-5), one `case` each in `createTransport`, their env variables, and `EMAIL_TRANSPORT` in `assertServerEnv`'s allowed list. Nothing that calls `enqueueEmail` changes. The message carries `template`, `data` and `outboxId`, so SendGrid can use dynamic templates and send `outboxId` as a custom arg for matching webhook events back to the row. M7's `flush-email-outbox` job calls the same `flushOutbox()`, and `EMAIL_OUTBOX_POLL_MS=0` turns off the API's own poller.
+**What M8 adds (`MAIL_DFA.md`, Mailjet):** `transports/mailjet.transport.js` (built 2026-11-28) and `smtp.transport.js` for MAIL-5, one `case` each in `createTransport`, their env variables, and `EMAIL_TRANSPORT` in `assertServerEnv`'s allowed list. Nothing that calls `enqueueEmail` changes. The message carries `template`, `data` and `outboxId`, so Mailjet can send templates by id with the data as `Variables`, and `outboxId` goes out as `CustomID` for matching webhook events back to the row. M7's `flush-email-outbox` job calls the same `flushOutbox()`, and `EMAIL_OUTBOX_POLL_MS=0` turns off the API's own poller.
 
 ```dbml
 Table email_outbox {

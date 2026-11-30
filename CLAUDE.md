@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Requirements, the roadmap and the progress tracker are in `.docs/IMPLEMENTATION_GUIDE.md`. Read the relevant section before building a feature, and keep it updated when a decision changes.
 
-The front end runs on port 3000 and the API on port 8000 (`API_PORT`), both on the host. Postgres (5432) and Redis (6379) run in Docker, which you start yourself.
+The front end runs on port 3000 and the API on port 8000 (`API_PORT`), both on the host. Postgres (5432) and Redis (6379) run in Docker, which you start yourself. Compose publishes every port on `127.0.0.1` only: Redis has no password, and the local Postgres password is a known default.
 
 ## Commands
 
@@ -32,6 +32,7 @@ npm run db:seed        # admin, staff, two customers, and demo products and cart
 npm run db:reset       # undo all, migrate, seed
 npm run openapi:export -w be   # write be/openapi.json from the route JSDoc (no server needed)
 npm run cache:clear -w be      # invalidate the Redis catalog cache (after seeding or SQL by hand)
+npm run email:test -w be -- you@example.com [--template welcome|cart-changed]  # one email through EMAIL_TRANSPORT (MAIL-3)
 npm run bench -w be -- --label x [--cold]   # catalog latency and load against a running API (REDIS_DFA)
 npm run bench:seed -w be -- [count|--remove]  # the fixed 20k-product benchmark set; remove it afterwards
 npm run bench:redis -w be      # REDIS-2: the same page from Redis and from Postgres
@@ -108,7 +109,7 @@ Every component gets its own kebab-case folder containing `<name>.tsx` and an `i
 - `modules/<name>/` — one folder per feature, like `fe` pages: `<name>.routes.js` → `<name>.controller.js` → `<name>.service.js`, plus `<name>.validators.js` and others as needed, and an `index.js` that is the module's public API. Current modules: `auth`, `admin-users`, `audit`, `cart` (cart, checkout and `/reservations` routes), `catalog` (public `/products`, cached in Redis through `catalog.public.js`, and staff-only `/staff/products`, ITEMS_DFA, REDIS_DFA), `dashboard` (the EJS staff page at `/staff/dashboard`), `docs`, `email`, `health`, `reservations` (the checkout hold logic, no Express, CART_DFA)
 - `middleware/` — cross-cutting Express middleware, one file each (`require-auth`, `require-role`, `validate`, `rate-limit`, `error-handler`, …), like `fe` guards
 - `models/` — one file per Sequelize model; `index.js` creates the instance and wires associations
-- `shared/` — framework-free helpers, like `fe/src/shared`: `app-error`, `logger`, `shared/auth/` (password, tokens, cookies, roles), `shared/email/` (domain check), `shared/stock/` (`evaluateLine()`, the one rule for a cart line's state), `shared/redis/` (one fail-fast `ioredis` client per process), `shared/cache/` (cache-aside namespaces with a generation key, REDIS_DFA)
+- `shared/` — framework-free helpers, like `fe/src/shared`: `app-error`, `logger` (hides the secrets in `env.js`, Authorization headers, JWTs and URL passwords from every line, so a logged error object can't leak them), `shared/auth/` (password, tokens, cookies, roles), `shared/email/` (domain check), `shared/stock/` (`evaluateLine()`, the one rule for a cart line's state), `shared/redis/` (one fail-fast `ioredis` client per process), `shared/cache/` (cache-aside namespaces with a generation key, REDIS_DFA)
 - `be/db/migrations`, `be/db/seeders` — sequelize-cli files, raw SQL in a transaction
 
 Imports run one way: `server` → `app` → `modules`, and `worker` → `jobs` → `modules` → `middleware` → `models` and `shared`. A module imports another module only through its `index.js`, with no cycles. Middleware and models never import a module. Files are kebab-case; module files are prefixed with the module name.
@@ -123,7 +124,7 @@ Imports run one way: `server` → `app` → `modules`, and `worker` → `jobs` �
 - Any time that SQL compares with `now()` must come from the database's clock too (a column default or `now() + interval`), never `new Date()` from Node: the clocks differ by milliseconds or more, and a row stamped by the API can look like the future to Postgres (the `email_outbox.next_attempt_at` bug, COV-4).
 - Redis caches public catalog data only (guide 8.2, REDIS_DFA): never stock (`available` is merged in from Postgres on every hit), the cart, checkout, reservations or the staff list. A write that changes what the public list or a product page shows calls `transaction.afterCommit(invalidateCatalog)`. Rate limits stay in memory, because the cache's Redis evicts keys.
 - Sequelize uses migrations only, never `sync()`. `pg` returns `bigint` as a string, so serializers convert ids with `Number()`. Anything that locks admin rows and a user row takes the admin lock first (`User.lockActiveAdmins`), so two requests can't deadlock.
-- Email: call `enqueueEmail({ to, template, data, userId }, { transaction })` from `modules/email` inside the transaction of the change it reports. Never call a provider directly. `EMAIL_TRANSPORT=log` prints emails, links included, to the API log; SendGrid and SMTP become new files in `modules/email/transports/` in M8 (AUTH_DFA 4.6).
+- Email: call `enqueueEmail({ to, template, data, userId }, { transaction })` from `modules/email` inside the transaction of the change it reports. Never call a provider directly. `EMAIL_TRANSPORT=log` prints emails, links included, to the API log; `EMAIL_TRANSPORT=mailjet` sends through Mailjet's Send API (`MAIL_DFA.md`) and refuses reserved domains such as the seeds' `@my-store.local` before the request (a transport that reaches real inboxes sets `deliversToInboxes`); SMTP becomes another file in `modules/email/transports/`. Tests always use `log` or Nock (`test/setup.js` overrides the Mailjet settings from `.env`).
 
 ## Skills
 

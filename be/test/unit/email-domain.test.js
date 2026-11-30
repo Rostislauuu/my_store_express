@@ -3,7 +3,7 @@
 // The module builds one Resolver at load, so the stubs go on Resolver.prototype.
 const { Resolver } = require("node:dns").promises;
 
-const { checkEmailDomain } = require("../../src/shared/email/email-domain");
+const { checkEmailDomain, reservedEmailDomain } = require("../../src/shared/email/email-domain");
 
 const dnsError = (code) => Object.assign(new Error(`queryMx ${code}`), { code });
 
@@ -88,5 +88,22 @@ describe("checkEmailDomain() [TEST-4.2]", () => {
     vi.setSystemTime(new Date("2026-11-20T10:10:01Z"));
     await checkEmailDomain(address);
     expect(resolveMx).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("reservedEmailDomain() [MAIL-2]", () => {
+  it("names the reserved domains seeds and tests use, whatever the case or a trailing dot", () => {
+    expect(reservedEmailDomain("admin@my-store.local")).to.equal("my-store.local");
+    expect(reservedEmailDomain("Ana@Example.COM")).to.equal("example.com");
+    expect(reservedEmailDomain("ana@mail.example.org.")).to.equal("mail.example.org");
+    for (const address of ["a@shop.test", "a@x.example", "a@x.invalid", "a@localhost", "a@example.net"]) {
+      expect(reservedEmailDomain(address), address).not.to.equal(null);
+    }
+  });
+
+  it("lets every other domain through, including look-alikes", () => {
+    for (const address of ["ana@gmail.com", "ana@my-store.dev", "ana@notexample.com", "ana@example.com.ua", "ana@local.dev"]) {
+      expect(reservedEmailDomain(address), address).to.equal(null);
+    }
   });
 });
