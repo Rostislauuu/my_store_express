@@ -158,6 +158,10 @@ function emailEnvProblems() {
       `EMAIL_TRANSPORT="${env.email.transport}" isn't available yet. Use one of: ${IMPLEMENTED_EMAIL_TRANSPORTS.join(", ")}.`,
     );
   }
+  // The log transport prints every email, one-time sign-in links included, to the log.
+  if (env.isProduction && env.email.transport === "log") {
+    problems.push("EMAIL_TRANSPORT=log prints password-reset links to the log, so production can't use it.");
+  }
   if (env.email.transport === "mailjet") {
     const { apiKey, secretKey, templates } = env.email.mailjet;
     if (!apiKey || !secretKey) {

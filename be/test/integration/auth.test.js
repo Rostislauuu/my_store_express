@@ -201,6 +201,19 @@ describe("Auth endpoints", () => {
       const other = await createUser({ password: PASSWORD });
       expect((await anonymous().post("/auth/login").send({ email: other.email, password: PASSWORD })).status).to.equal(200);
     });
+
+    it("429 after 100 failed attempts from one IP across different emails (password spraying)", async () => {
+      const { limit } = authConfig.rateLimits.loginIp;
+      const statuses = new Set();
+      for (let i = 0; i < limit; i += 1) {
+        statuses.add((await anonymous().post("/auth/login").send({ email: fakeEmail(), password: "Spring2026!" })).status);
+      }
+      const blocked = await anonymous().post("/auth/login").send({ email: user.email, password: PASSWORD });
+
+      expect([...statuses]).to.deep.equal([401]);
+      expect(blocked.status).to.equal(429);
+      expect(blocked.body.error.code).to.equal("RATE_LIMITED");
+    });
   });
 
   describe("POST /auth/refresh [AUTH]", () => {

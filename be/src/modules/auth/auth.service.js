@@ -12,7 +12,7 @@ const { deleteForUser: deleteCartForUser } = require("../cart");
 const { enqueueEmail } = require("../email");
 
 const { emailTaken, invalidCredentials, lastAdmin } = require("./auth.errors");
-const { sendVerificationEmail } = require("./email-flows.service");
+const { cancelPendingTokens, sendVerificationEmail } = require("./email-flows.service");
 const { assertPassword } = require("./reauth");
 const {
   createSession,
@@ -113,6 +113,8 @@ async function changePassword(currentUser, sessionId, { currentPassword, newPass
     await user.save({ transaction });
 
     await revokeAllSessions(user.id, { exceptSessionId: sessionId, reason: "password_changed", transaction });
+    // An email change asked for with the old password ends with it (see resetPassword).
+    await cancelPendingTokens(user.id, ["email_change"], { transaction });
     await recordAudit("password_changed", { subjectId: user.id, req, transaction });
     await enqueueEmail(
       { to: user.email, template: "password-changed", data: { name: user.name }, userId: user.id },

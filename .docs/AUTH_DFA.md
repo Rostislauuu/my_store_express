@@ -139,7 +139,7 @@ sequenceDiagram
 
     C->>FE: Submit email, password
     FE->>API: POST /auth/login
-    API->>API: requireTrustedOrigin, loginLimiter (IP + email), validators
+    API->>API: requireTrustedOrigin, loginIpLimiter (IP), loginLimiter (IP + email), validators
     API->>DB: SELECT user by email (withSecrets scope)
     alt unknown email
         API->>API: verify against DUMMY_HASH (equal timing)
@@ -280,7 +280,7 @@ sequenceDiagram
 
     C->>FE: Enter email on /forgot-password
     FE->>API: POST /auth/password/forgot
-    API->>API: forgotLimiter (IP and email)
+    API->>API: forgotIpLimiter (IP), forgotLimiter (IP and email)
     opt active user with that email
         API->>DB: Consume older reset tokens, INSERT auth_tokens (password_reset, 1 h)
         API->>DB: INSERT email_outbox (reset link), audit password_reset_requested
@@ -441,7 +441,7 @@ Paths are relative to `be/` or `fe/` as labelled. The stage letter says when eac
 | `src/middleware/require-trusted-origin.js` | A | Unsafe methods whose `Origin` (or, without one, `Referer` origin) is outside `env.corsOrigins` → `403 ORIGIN_NOT_ALLOWED`. Neither header: passes only without session cookies (curl, webhooks); with them, `403`. The M8 webhook route is mounted before it |
 | `src/middleware/require-json-body.js` | A | Unsafe methods with a non-empty body that isn't `application/json` → `415 UNSUPPORTED_MEDIA_TYPE`. Forms on other sites can't send JSON without a CORS preflight. Exactly `POST /api/v1/staff/products` may also send `multipart/form-data` (`ITEMS_DFA.md` 4.2) |
 | `src/middleware/fields.js` | A | Rule builders every validator uses: `bodyText`, `queryText`, `bodyEmail`, `bodyPassword`, `bodyToken`, `bodyEnum`, `queryEnum`, `queryInt`. Each checks the whole value's type first (so arrays and objects are refused), normalizes Unicode (NFC; NFKC for passwords), refuses control and invisible format characters, refuses `<` and `>` in plain text, and limits length. Invalid input is rejected with a message, never silently stripped |
-| `src/middleware/rate-limit.js` | A, B | A: `loginLimiter` (IP + email, failures only), `registerLimiter` (IP), `refreshLimiter` (IP, generous), `changePasswordLimiter` (user, failures only), `reauthLimiter` (user, failures only). B: `forgotLimiter` (IP and email), `resetLimiter` (IP), `verifyResendLimiter` (user), `emailChangeLimiter` (user). All return `429 RATE_LIMITED` with `Retry-After`. Memory store; kept out of the cache's Redis, which evicts keys (REDIS_DFA) |
+| `src/middleware/rate-limit.js` | A, B | A: `loginLimiter` (IP + email, failures only), `loginIpLimiter` (IP across every email, 100 failures per 15 minutes, against password spraying), `registerLimiter` (IP), `refreshLimiter` (IP, generous), `changePasswordLimiter` (user, failures only), `reauthLimiter` (user, failures only). B: `forgotLimiter` (IP and email), `forgotIpLimiter` (IP across every email, 20 an hour, so one address can't mail reset links to a list of strangers), `resetLimiter` (IP), `verifyResendLimiter` (user), `emailChangeLimiter` (user). All return `429 RATE_LIMITED` with `Retry-After`. Memory store; kept out of the cache's Redis, which evicts keys (REDIS_DFA) |
 | `src/middleware/validate-id-param.js` | A | `idParam("id")`: digits only, 1 to 9223372036854775807. A malformed id → `404 NOT_FOUND` before any query runs |
 | `src/app/create-app.js` | A | `trust proxy`, request id, request logger, helmet, `requireJsonBody`, `express.json()`, `cookieParser()`, `requireTrustedOrigin`, `/api/v1` router, 404, `errorHandler` |
 | `src/app/routes.js` | A | Mounts `/auth` and `/admin/users` (SET-3) |
@@ -487,7 +487,7 @@ All use `underscored: true`. `User` has `id: { type: DataTypes.BIGINT, autoIncre
 | `../audit/` | A | Its own module, because `admin-users` records events too. `recordAudit(type, { subjectId, actorId, req, metadata, transaction })`. Never stores passwords or tokens in `metadata` |
 | `auth.validators.js` | A, B | One chain per endpoint in section 7. Emails: `isEmail`, max 254, no `normalizeEmail()` (Gmail dot removal would change the address). Passwords: 8 to 128, not equal to the email, and a new password must differ from the current one. Tokens: base64url, 43 characters |
 | `auth.service.js` | A | `register`, `login` (dummy-hash path, rehash), `logoutAll`, `changePassword` (row lock, revoke other sessions), `deleteAccount` (sequence 3.9, calls `cart.deleteForUser(userId, { transaction })` once M5 exists, which releases a pending hold and deletes the cart) |
-| `email-flows.service.js` | B | `sendVerification`, `verifyEmail`, `requestPasswordReset`, `resetPassword`, `requestEmailChange`, `confirmEmailChange`. Each writes its `email_outbox` rows in the same transaction |
+| `email-flows.service.js` | B | `sendVerification`, `verifyEmail`, `requestPasswordReset`, `resetPassword`, `requestEmailChange`, `confirmEmailChange`. Each writes its `email_outbox` rows in the same transaction. `cancelPendingTokens`: a password reset or change cancels a pending email change (else a link asked for with the old password takes the account back), and a confirmed email change cancels verify and reset links sent to the old address |
 | `auth.controller.js` | A, B | Thin handlers: call the service, set or clear cookies, shape the response. Every handler sets `Cache-Control: no-store` |
 | `auth.routes.js` | A, B | Routes in section 7, each with its limiter, validator and Swagger JSDoc. Order inside a route: `requireAuth`, limiter, `validate` |
 

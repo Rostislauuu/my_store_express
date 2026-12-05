@@ -34,12 +34,14 @@ function createLimiter(name, { keyGenerator = byIp, failuresOnly = false, limits
 // Stage A
 const registerLimiter = createLimiter("register");
 const loginLimiter = createLimiter("login", { keyGenerator: byIpAndEmail, failuresOnly: true });
+const loginIpLimiter = createLimiter("loginIp", { failuresOnly: true });
 const refreshLimiter = createLimiter("refresh");
 const changePasswordLimiter = createLimiter("changePassword", { keyGenerator: byUser, failuresOnly: true });
 const reauthLimiter = createLimiter("reauth", { keyGenerator: byUser, failuresOnly: true });
 
 // Stage B
 const forgotLimiter = createLimiter("forgot", { keyGenerator: byIpAndEmail });
+const forgotIpLimiter = createLimiter("forgotIp");
 const tokenLimiter = createLimiter("token");
 const verifyResendLimiter = createLimiter("verifyResend", { keyGenerator: byUser });
 const emailChangeLimiter = createLimiter("emailChange", { keyGenerator: byUser });
@@ -55,10 +57,12 @@ module.exports = {
   catalogWriteLimiter,
   registerLimiter,
   loginLimiter,
+  loginIpLimiter,
   refreshLimiter,
   changePasswordLimiter,
   reauthLimiter,
   forgotLimiter,
+  forgotIpLimiter,
   tokenLimiter,
   verifyResendLimiter,
   emailChangeLimiter,

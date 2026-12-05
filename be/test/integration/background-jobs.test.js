@@ -120,6 +120,20 @@ describe("Background jobs [TEST-4.2]", () => {
       expect(await EmailOutbox.findByPk(tired.id)).to.include({ status: "failed", attempts: 5 });
     });
 
+    it("a failed row loses its one-time link; a row that will retry keeps it", async () => {
+      const data = { name: "Ana", url: "http://localhost:3000/reset-password?token=secret" };
+      send.mockRejectedValueOnce(Object.assign(new Error("550 no such mailbox"), { permanent: true }));
+      const failed = await queue({ template: "password-reset", data });
+      await flushOutbox();
+      expect((await EmailOutbox.findByPk(failed.id)).data).to.deep.equal({ name: "Ana" });
+
+      send.mockRejectedValueOnce(new Error("timeout"));
+      const retrying = await queue({ template: "password-reset", data });
+      await flushOutbox();
+      expect(await EmailOutbox.findByPk(retrying.id)).to.include({ status: "pending" });
+      expect((await EmailOutbox.findByPk(retrying.id)).data).to.deep.equal(data);
+    });
+
     it("claims in batches of 20 until nothing is due", async () => {
       await EmailOutbox.bulkCreate(
         Array.from({ length: 45 }, (_, i) => ({ toEmail: `user${i}@example.com`, template: "welcome", data: { name: "A" } })),

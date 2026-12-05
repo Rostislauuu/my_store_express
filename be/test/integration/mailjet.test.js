@@ -308,5 +308,18 @@ describe("Mailjet", () => {
       env.email.transport = "smtp";
       expect(emailEnvProblems()).to.deep.equal(['EMAIL_TRANSPORT="smtp" isn\'t available yet. Use one of: log, mailjet.']);
     });
+
+    it("production refuses log, which would print reset links to the log", () => {
+      const { isProduction } = env;
+      env.email.transport = "log";
+      env.isProduction = true;
+      try {
+        expect(emailEnvProblems()).to.deep.equal([
+          "EMAIL_TRANSPORT=log prints password-reset links to the log, so production can't use it.",
+        ]);
+      } finally {
+        env.isProduction = isProduction;
+      }
+    });
   });
 });

@@ -32,11 +32,16 @@ const authConfig = {
   // windowMs and limit per limiter in middleware/rate-limit.js.
   rateLimits: {
     login: { windowMs: 15 * MINUTE, limit: 10 },
+    // Per IP across every email, so one address can't spray a password over many accounts.
+    // Generous enough for an office or a school behind one NAT address.
+    loginIp: { windowMs: 15 * MINUTE, limit: 100 },
     register: { windowMs: 60 * MINUTE, limit: 10 },
     refresh: { windowMs: 15 * MINUTE, limit: 300 },
     changePassword: { windowMs: 15 * MINUTE, limit: 5 },
     reauth: { windowMs: 15 * MINUTE, limit: 5 },
     forgot: { windowMs: 60 * MINUTE, limit: 5 },
+    // Per IP across every email, so one address can't mail reset links to a list of strangers.
+    forgotIp: { windowMs: 60 * MINUTE, limit: 20 },
     token: { windowMs: 15 * MINUTE, limit: 20 },
     verifyResend: { windowMs: 60 * MINUTE, limit: 5 },
     emailChange: { windowMs: 60 * MINUTE, limit: 5 },

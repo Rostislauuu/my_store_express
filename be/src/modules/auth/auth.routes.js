@@ -6,7 +6,9 @@ const { noStore } = require("../../middleware/no-store");
 const {
   changePasswordLimiter,
   emailChangeLimiter,
+  forgotIpLimiter,
   forgotLimiter,
+  loginIpLimiter,
   loginLimiter,
   reauthLimiter,
   refreshLimiter,
@@ -90,7 +92,7 @@ authRouter.post("/register", registerLimiter, validate(rules.registerRules), con
  *             schema: { $ref: "#/components/schemas/Error" }
  *       429: { $ref: "#/components/responses/RateLimited" }
  */
-authRouter.post("/login", loginLimiter, validate(rules.loginRules), controller.login);
+authRouter.post("/login", loginIpLimiter, loginLimiter, validate(rules.loginRules), controller.login);
 
 /**
  * @openapi
@@ -287,7 +289,7 @@ authRouter.post("/email/verify/resend", requireAuth, verifyResendLimiter, contro
  *       400: { $ref: "#/components/responses/ValidationFailed" }
  *       429: { $ref: "#/components/responses/RateLimited" }
  */
-authRouter.post("/password/forgot", forgotLimiter, validate(rules.forgotPasswordRules), controller.forgotPassword);
+authRouter.post("/password/forgot", forgotIpLimiter, forgotLimiter, validate(rules.forgotPasswordRules), controller.forgotPassword);
 
 /**
  * @openapi

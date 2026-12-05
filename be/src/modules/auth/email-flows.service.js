@@ -18,12 +18,17 @@ const { revokeAllSessions } = require("./session.service");
 
 const linkTo = (path, token) => `${env.feUrl}${path}?token=${encodeURIComponent(token)}`;
 
-// A new token makes the user's older unused ones of the same purpose useless.
-async function issueToken(user, purpose, { newEmail = null, transaction }) {
+// Makes every unused token of these purposes useless.
+async function cancelPendingTokens(userId, purposes, { transaction }) {
   await AuthToken.update(
     { consumedAt: new Date() },
-    { where: { userId: user.id, purpose, consumedAt: null }, transaction },
+    { where: { userId, purpose: purposes, consumedAt: null }, transaction },
   );
+}
+
+// A new token makes the user's older unused ones of the same purpose useless.
+async function issueToken(user, purpose, { newEmail = null, transaction }) {
+  await cancelPendingTokens(user.id, [purpose], { transaction });
   const { token, hash } = createToken();
   await AuthToken.create(
     {
@@ -123,6 +128,9 @@ async function resetPassword({ token, newPassword }, req) {
     await user.save({ transaction });
 
     await revokeAllSessions(user.id, { reason: "password_reset", transaction });
+    // Someone who knew the old password may have asked to move the account to their inbox.
+    // Resetting must end that too, or their confirm link takes the account back.
+    await cancelPendingTokens(user.id, ["email_change"], { transaction });
     await recordAudit("password_reset", { subjectId: user.id, req, transaction });
     await enqueueEmail(
       { to: user.email, template: "password-changed", data: { name: user.name }, userId: user.id },
@@ -184,11 +192,9 @@ async function confirmEmailChange(token, req) {
 
       // The unique index settles a race with someone registering this email meanwhile.
       await user.update({ email: row.newEmail, emailVerifiedAt: new Date() }, { transaction });
-      // A verify link sent to the old address must not verify the new one.
-      await AuthToken.update(
-        { consumedAt: new Date() },
-        { where: { userId: user.id, purpose: "email_verify", consumedAt: null }, transaction },
-      );
+      // Links sent to the old address stop working: a verify link must not verify the new
+      // one, and the old inbox must not reset the password of an account it no longer owns.
+      await cancelPendingTokens(user.id, ["email_verify", "password_reset"], { transaction });
       await recordAudit("email_changed", {
         subjectId: user.id,
         req,
@@ -207,6 +213,7 @@ async function confirmEmailChange(token, req) {
 }
 
 module.exports = {
+  cancelPendingTokens,
   sendVerificationEmail,
   resendVerification,
   verifyEmail,

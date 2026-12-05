@@ -97,6 +97,14 @@ describe("Auth email flows", () => {
       }
       expect(statuses).to.deep.equal([202, 202, 202, 202, 202, 429]);
     });
+
+    it("429 after 20 requests from one IP across different emails", async () => {
+      const statuses = [];
+      for (let i = 0; i < 21; i += 1) {
+        statuses.push((await anonymous().post("/auth/password/forgot").send({ email: fakeEmail() })).status);
+      }
+      expect(statuses).to.deep.equal([...Array(20).fill(202), 429]);
+    });
   });
 
   describe("POST /auth/password/reset", () => {
@@ -182,6 +190,49 @@ describe("Auth email flows", () => {
       await anonymous().post("/auth/email/change/confirm").send({ token });
 
       expect((await anonymous().post("/auth/email/verify").send({ token: verifyOld })).status).to.equal(400);
+    });
+
+    // Someone with the old password asks to move the account to their own inbox. The owner
+    // notices (email-change-requested) and resets or changes the password: that link must die.
+    const expectChangeCancelled = async (token) => {
+      const confirm = await anonymous().post("/auth/email/change/confirm").send({ token });
+      expect(confirm.status).to.equal(400);
+      expect(confirm.body.error.code).to.equal("TOKEN_INVALID");
+      expect((await User.findByPk(user.id)).email).to.equal(user.email);
+    };
+
+    it("a password reset cancels a pending email change", async () => {
+      await as(user).post("/auth/email/change").send({ newEmail, password: PASSWORD });
+      const changeToken = await tokenFromEmail(newEmail, "email-change-confirm");
+      const { token } = await createAuthToken(user, "password_reset");
+
+      const reset = await anonymous().post("/auth/password/reset").send({ token, newPassword: "a brand new passphrase" });
+
+      expect(reset.status).to.equal(204);
+      await expectChangeCancelled(changeToken);
+    });
+
+    it("a password change cancels a pending email change", async () => {
+      await as(user).post("/auth/email/change").send({ newEmail, password: PASSWORD });
+      const changeToken = await tokenFromEmail(newEmail, "email-change-confirm");
+
+      const change = await as(user)
+        .put("/auth/password")
+        .send({ currentPassword: PASSWORD, newPassword: "a brand new passphrase" });
+
+      expect(change.status).to.equal(200);
+      await expectChangeCancelled(changeToken);
+    });
+
+    it("confirming the change cancels reset links sent to the old address", async () => {
+      const { token: resetOld } = await createAuthToken(user, "password_reset");
+      await as(user).post("/auth/email/change").send({ newEmail, password: PASSWORD });
+      const token = await tokenFromEmail(newEmail, "email-change-confirm");
+      await anonymous().post("/auth/email/change/confirm").send({ token });
+
+      const reset = await anonymous().post("/auth/password/reset").send({ token: resetOld, newPassword: "a brand new passphrase" });
+      expect(reset.status).to.equal(400);
+      expect(reset.body.error.code).to.equal("TOKEN_INVALID");
     });
 
     it("400 for a wrong password and for the current email; 409 EMAIL_TAKEN on newEmail", async () => {

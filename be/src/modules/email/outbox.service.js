@@ -58,6 +58,13 @@ function claimDueRows() {
   );
 }
 
+// The data without the template's one-time links, for a row that's done (sent or failed).
+function withoutSecrets(template, data) {
+  const kept = { ...data };
+  for (const field of template.secretFields) delete kept[field];
+  return kept;
+}
+
 async function sendRow(row) {
   const template = getTemplate(row.template);
   const rendered = template.render(row.data);
@@ -77,8 +84,6 @@ async function sendRow(row) {
       data: row.data,
       outboxId: String(row.id),
     });
-    const data = { ...row.data };
-    for (const field of template.secretFields) delete data[field];
     await EmailOutbox.update(
       {
         status: "sent",
@@ -86,7 +91,7 @@ async function sendRow(row) {
         provider: activeTransport.name,
         providerMessageId: messageId,
         lastError: null,
-        data,
+        data: withoutSecrets(template, row.data),
       },
       { where: { id: row.id } },
     );
@@ -99,6 +104,8 @@ async function sendRow(row) {
         nextAttemptAt: new Date(Date.now() + backoffMs(row.attempts)),
         lastError: String(error.message ?? error).slice(0, 2000),
         provider: activeTransport.name,
+        // A row that will never be sent has no reason to keep a live one-time link.
+        ...(giveUp ? { data: withoutSecrets(template, row.data) } : {}),
       },
       { where: { id: row.id } },
     );
