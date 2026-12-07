@@ -15,3 +15,9 @@ be/uploads/
 .vscode/*
 !.vscode/extensions.json
 .env
+
+# Vitest output (holds absolute local paths)
+.vitest/
+
+# Personal Claude Code settings
+.claude/settings.local.json
